@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0183(53回目): PDFの最低線幅を 0.6pt に確定(js/voldia_main.js の PDF_MIN_LINE_PT=0.6・const)。テスト用スライダー(js/voldia_test_linewidth.js とそのscript行)を撤去。アプリ内左上の版表示を v0183 に更新。 -->
 <!-- v0182(53回目): 【テスト版】右パネル最下部に「PDFの最低線幅」スライダー(js/voldia_test_linewidth.js・あとで外す前提)。離すと今のPDFを描き直す。js/voldia_main.js は PDF_MIN_LINE_PT を let に。アプリ内左上の版表示を v0182 に更新。 -->
 <!-- v0181(53回目): PDF描画の極細線の最低線幅を 0.5pt に(ArecalのminLineWidth proxy 0.8ptと、無しの中間・ArecalとVoldiaで同値)。js/voldia_main.js のみ変更。アプリ内左上の版表示を v0181 に更新。 -->
 <!-- v0180(53回目): PDFの入れ替え読込。オブジェクトが1つも無い時は、PDFを読込済みでも別のPDFを初回と同じ流れ(起動ダイアログ)で読み込める。入れ替え時は配置モードも全削除・戻る/やり直し履歴は破棄。キャンセルすると今のPDFのまま。全消去は山留・測点だけ残る時も効く(js/voldia_main.js のみ変更)。アプリ内左上の版表示を v0180 に更新。 -->
@@ -587,7 +588,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0182</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0183</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
@@ -1600,7 +1601,6 @@ window.HELPGUIDE_CFG = {
 };
 </script>
 <script src="js/voldia_helpguide.js"></script>
-<script src="js/voldia_test_linewidth.js"></script> <!-- 【テスト用・あとで外す】PDFの最低線幅スライダー。main.jsより後。外す時はこの1行とファイルを消す -->
 <script src="js/voldia_manualdl.js"></script> <!-- 53回目(議題B): マニュアルダウンロードボタン(Arecal A100から移植)。helpguideより後 -->
 <script>
 // 起動画面(#drop-hint)の表示/非表示に合わせて、起動画面のボタンを出し入れする(voldia_main.jsは触らず、スタイル変化を見張る)
