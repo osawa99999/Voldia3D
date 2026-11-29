@@ -110,6 +110,7 @@ function loadBackgroundImageDataURL(dataURL){
       pdfCtx.drawImage(img,0,0);
       pdfW=pdfCv.width; pdfH=pdfCv.height;
       pdfCv.style.width=pdfW+'px'; pdfCv.style.height=pdfH+'px';
+      try{ _lzc.rebuild(); }catch(_e){} // 53回目(議題A): Vold読込で背景を描いた後に縮小キャッシュを作り直す
       // r065: drawCv(図形描画オーバーレイ)のサイズをpdfCvにピッタリ合わせるだけの
       // 修正(r022)では、PDF読込・方眼紙モード開始時に設定される「用紙外周への
       // DRAW_MARGIN_RATIO(40%)ぶんの余白」が再現されず、Vold読込後だけ作図エリア外に

@@ -1,3 +1,6 @@
+// 53回目(議題D+テスト用スライダー): PDF描画の極細線の最低線幅 PDF_MIN_LINE_PT=0.5pt(Arecalのminproxy 0.8ptと、無しの中間。renderPage内のstroke差し替え)。
+// 53回目(議題C): PDFの入れ替え読込。オブジェクトが1つも無ければ、読込済みでも別のPDFを初回と同じ流れ(起動ダイアログ)で読める。_pdfLoadGate/_hasAnyObject/_resetForNewPdf/_suReloadPrev。全消去は山留・測点だけ残る時も効く。
+// 53回目(議題A): 低ズーム用の縮小キャッシュをArecal(A112)から移植。js/voldia_lowzoomcache.js(新規・Arecalと同一モジュール)+ここにアダプタ(_lzc/_lzcIsTablet)。rebuild()=PDF描画後・方眼紙描画後(drawGridPaper末尾)・回転焼き込み後(bakeRotation末尾)、update(zoom)=applyTrans末尾。Vold読込後のrebuildは voldia_export.js(loadBackgroundImageDataURL)。表示専用・PCのみ。
 // 52回目(マスター要望): キャンセルの挙動とトーストの統一。ツールが終了する右クリック/ESCは全て cancelNotice()=下部のツール解説テキストを消して「キャンセルしました」。四角形/多角形/山留の右クリック・測点設置(クリック待ち)の右クリック・縮尺変更(Esc/右クリックで閉じる)・ノースアロー(右クリック)・保存パネル・LANDXML/GLB/3D_DXF確認の右クリックに対応。
 // 52回目: 山留の頂点ドラッグ(✏修正モード)を「元に戻す/やり直し」に対応。ドラッグを離した時に、動いていれば動かす前の形をUndoに積む(四角形の修正と同じ=1ドラッグ=Undo1回。mouseupリスナー内)。
 // 51回目(続き6): 山留の頂点ドラッグは「✏ 修正」モードの時だけ。修正モード中は山留頂点にハンドル(●)と「山留頂点」のフロートテキスト。
@@ -67,6 +70,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc=
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.12.313/pdf.worker.min.js';
 
 const RS=4; // RENDER_SCALE — Arecalと同値（RS=4で面積計算が正確）
+// 53回目(議題D): PDF描画時の極細線の最低線幅。単位は「用紙座標のpt」(PDF.jsはlineWidthをptでctxに渡す。RS=4なら 1pt=4canvas px なので 0.5pt=2px)。
+//  Arecal v0.0401 の minLineWidth proxy を移植。Arecalは 0.8pt(=3.2px)で線が濃すぎ、Voldiaは無し(=元の太さ)で薄かったため、中間の 0.5pt にそろえた(ArecalとVoldiaで同じ値にする)。
+//  上げるほど細線が太く濃くなる。0にすると従来のVoldia(元の線幅のまま)。
+let PDF_MIN_LINE_PT=0.5; // 53回目: テスト用スライダー(js/voldia_test_linewidth.js)で変えられるように let。スライダーを外す時は const に戻してよい
 let SNAP_PX=16; // スナップ距離px（スライダーで変更可能）
 let slopeAngleDeg = 45; // v0.0014: 法面角度（度）デフォルト45°
 window._vertexQuantMm = 10; // v0.0024: 頂点量子化(mm) デフォルトを10mmに変更（0=従来5μm精度）
@@ -432,6 +439,17 @@ const snapOn={endpoint:true,survey:true,midpoint:true,online:true,intersect:true
 
 const pdfCv   =document.getElementById('pdf-cv');
 const pdfCtx  =pdfCv.getContext('2d');
+// 53回目(議題A): 低ズーム用の縮小キャッシュ(Arecal A112と同じモジュール=js/voldia_lowzoomcache.js)。表示専用で、座標・出力・スナップは元canvas(pdfCv)のまま。
+// PC(Windows)のみ有効。タブレットは従来表示。判定はArecalの _isIOSDevice/_isAndroidDevice と同じ式。
+function _lzcIsTablet(){
+  return /iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)||
+         /Android/i.test(navigator.userAgent)||!!(navigator.userAgentData&&navigator.userAgentData.platform==='Android');
+}
+const _lzc=LowZoomCache.create({
+  source:pdfCv, idPrefix:'pdf-cv-lo',
+  enabled:function(){return !_lzcIsTablet();},
+  log:function(m){try{console.info(m);}catch(_e){}}
+});
 const drawCv  =document.getElementById('draw-cv');
 const drawCtx =drawCv.getContext('2d');
 const cvWrap  =document.getElementById('cv-wrap');
@@ -515,7 +533,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     overlay.classList.add('active');
     // r054(44回目): 3Dイメージ表示中・配置モード中は読み込めない旨を、ドロップ前から案内する
     if(_isVoldLoadBlocked()){ overlay.querySelector('span').textContent='⛔ 3Dイメージ/配置モード中は読み込めません（2Dモードに戻してください）'; return; }
-    overlay.querySelector('span').textContent=_gridPaperActive?'⚠ 方眼紙モードではPDFを読み込めません。':(pdfDoc?'⛔ PDFは1枚のみ読み込めます（.voldなら読込可）':'📄 PDF または .vold をここにドロップ');
+    overlay.querySelector('span').textContent=_gridPaperActive?'⚠ 方眼紙モードではPDFを読み込めません。':(pdfDoc?(_hasAnyObject()?'⛔ PDFは1枚のみ（全消去すると別のPDFを読み込めます／.voldなら読込可）':'📄 PDFをここにドロップ（今のPDFと入れ替えます）'):'📄 PDF または .vold をここにドロップ');
   });
   document.addEventListener('dragleave',e=>{
     if(e.relatedTarget===null||e.relatedTarget===document.documentElement)
@@ -533,6 +551,18 @@ document.addEventListener('DOMContentLoaded',()=>{
   function isVoldFile(f){
     return /\.(vold|json)$/i.test(f.name||'');
   }
+  // 53回目: PDF読込の受付判定(ドロップ・ファイル選択で共通)。戻り値: false=受け付けない / 'new'=従来どおり(初回読込など) / 'reload'=読込済みのPDFを入れ替える(オブジェクトが1つも無い時だけ)。
+  //  従来は「PDFを1度読み込んだら、全消去しても二度と読めない」だった(pdfDocが残るため)。オブジェクトが0なら、初回と同じ流れ(起動ダイアログ)で別のPDFを読めるようにした。
+  function _pdfLoadGate(){
+    if(pdfDoc&&_hasAnyObject()){updSidebar();toast('⚠ PDFは1枚のみ。オブジェクトを全消去すると、別のPDFを読み込めます');return false;}
+    // r022(追1): 方眼紙モードで開始した後はPDFを受け付けられない（実際には読み込めないのに縮尺入力画面まで進んでしまい紛らわしかったため、ここで明確に拒否する）
+    if(_gridPaperActive){toast('⚠ 方眼紙モードではPDFを読み込めません。');return false;}
+    if((pdfDoc||pdfW>0)&&!_hasAnyObject()){
+      if(_isVoldLoadBlocked()){toast('⚠ 3Dイメージ/配置モード中はPDFを読み込めません。2Dモードに戻してください。',4000);return false;}
+      return 'reload';
+    }
+    return 'new';
+  }
   document.addEventListener('drop',e=>{
     e.preventDefault();overlay.classList.remove('active');
     const f=e.dataTransfer.files[0];
@@ -548,13 +578,10 @@ document.addEventListener('DOMContentLoaded',()=>{
       _openVoldDialog(f); // r046: 免責の長文表示ではなく、起動ダイアログ(Voldモード)で同意・「元図の線」選択を行う
       return;
     }
-    if(pdfDoc){toast('⚠ PDFは1枚のみ。全消去してからお試しください');return;}
-    // r022(追1): 方眼紙モードで開始した後はPDFを受け付けられない（実際には
-    // 読み込めないのに縮尺入力画面まで進んでしまい紛らわしかったため、
-    // ここで明確に拒否する）
-    if(_gridPaperActive){toast('⚠ 方眼紙モードではPDFを読み込めません。');return;}
-    if(f.type==='application/pdf')loadPDF(f);
-    else toast('⚠ PDFファイルか.voldファイルを選択してください');
+    if(f.type!=='application/pdf'){toast('⚠ PDFファイルか.voldファイルを選択してください');return;}
+    const _gate=_pdfLoadGate(); // 53回目: 受付判定を共通化(PDF入れ替え読込に対応)
+    if(_gate===false)return;
+    loadPDF(f,_gate==='reload');
   });
   const hint=document.getElementById('drop-hint');
   const fin =document.getElementById('file-in');
@@ -633,9 +660,11 @@ document.addEventListener('DOMContentLoaded',()=>{
       _openVoldDialog(f); // r046: 免責の長文表示ではなく、起動ダイアログ(Voldモード)で同意・「元図の線」選択を行う
       return;
     }
-    if(pdfDoc){toast('⚠ PDFは1枚のみ。全消去してからお試しください');fin.value='';return;}
-    if(_gridPaperActive){toast('⚠ 方眼紙モードではPDFを読み込めません。');fin.value='';return;}
-    loadPDF(fin.files[0]);
+    const _gate=_pdfLoadGate(); // 53回目: 受付判定を共通化(PDF入れ替え読込に対応)
+    if(_gate===false){fin.value='';return;}
+    const _pf=fin.files[0];
+    fin.value=''; // 53回目: 同じPDFをもう一度選んでもchangeが働くように、毎回空に戻す
+    loadPDF(_pf,_gate==='reload');
   });
 
   // v0.0011: 方眼紙モードボタン
@@ -737,6 +766,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     document.getElementById('survey-dialog').style.display='none';svBase=null;svDir=null;
     setSurveyMode(false);
+    updSidebar(); // 53回目: 測点だけでも「全消去」ボタンの有効/無効を更新する
     redraw();
     // B1(2026-08-25引継ぎ19回目マスター指示): 1個目の測点設置時だけ、北方向を
     // 設定できることを案内する専用文言にする。
@@ -860,7 +890,7 @@ document.getElementById('survey-dialog').addEventListener('contextmenu',e=>{e.pr
   document.getElementById('sub-btn').addEventListener('click',()=>setSubMode(!subMode));
 
   document.getElementById('clear-btn').addEventListener('click',async()=>{
-    if(shapes.length){
+    if(_hasAnyObject()){ // 53回目: 図形が0でも、山留・測点が残っていれば消せるように(PDF入れ替え読込は「オブジェクト0」が条件のため)
       if(!await customConfirm('全ての図形を削除しますか？\nこの操作は元に戻せます（Ctrl+Z）'))return;
       pushUndo();shapes=[];selUnionSet.clear();subBase=-1;subTargets.clear();
       selectedSet.clear();
@@ -1333,12 +1363,37 @@ function fitScreen(){
 // ================================================================
 //  PDF
 // ================================================================
-function loadPDF(file){
+// 53回目: 「オブジェクトが1つも無い」判定。全消去の対象(図形・山留・測点)がすべて空の時だけtrue。
+function _hasAnyObject(){
+  return shapes.length>0||!!yamadome||surveyPts.length>0;
+}
+// 53回目: 読込済みPDFを入れ替える直前(起動ダイアログの「了解してはじめる」)に、初期起動と同じ状態へ戻す。
+//  図形・山留・測点は全消去済み(0個)が前提。戻る/やり直し履歴は破棄(前のPDFの図形に戻れてしまうため)。配置モードは配置物ごと全削除(iframeを破棄→次回は初回オープン扱い)。
+//  縮尺・余掘り・法面角度などの設定値は、Vold読込と同じく「入力値」として触らない(縮尺は起動ダイアログで選び直す)。
+let _suReloadPrev=null; // 入れ替え読込中: {doc:元のpdfDoc}。キャンセル時にこれへ戻す
+function _resetForNewPdf(oldDoc){
+  try{cancelDraw();}catch(_e){}
+  shapes=[];yamadome=null;surveyPts=[];
+  selectedSet.clear();selUnionSet.clear();subBase=-1;subTargets.clear();
+  northAngleDeg=0;originSurveyIdx=null;updateNorthArrowUI();_syncYamadomeBtn();
+  undoStack.length=0;redoStack.length=0;
+  document.getElementById('undo-btn').disabled=true;document.getElementById('redo-btn').disabled=true;
+  vecPts=[];vecSegs=[];vecGrid=null;updVecLineCountLabel();
+  rotAngle=0;_rotPage=null;
+  const pl=document.getElementById('placement-overlay');if(pl)pl.remove();
+  _pendingPlacementRestore=null;
+  window._lastCalcModeForPlacement=null;window._lastCalcFrustumsForLandLogic=null;
+  window._lastPurpleWalls=null;window._lastYamadomeRealYTop=undefined;window._lastYamadomeRealYBot=undefined;window._lastYamadomeBatterDeg=undefined;
+  try{if(oldDoc&&oldDoc!==pdfDoc)oldDoc.destroy();}catch(_e){}
+  updSidebar();redraw();
+}
+function loadPDF(file,reload){
   document.getElementById('loading').style.display='block';
   const rd=new FileReader();
   rd.onload=()=>{
     pdfjsLib.getDocument(new Uint8Array(rd.result)).promise
       .then(pdf=>{
+        _suReloadPrev=reload?{doc:pdfDoc}:null; // 53回目: 入れ替え読込。キャンセルされたら元のPDFへ戻す
         pdfDoc=pdf;
         document.getElementById('drop-hint').style.display='none';
         document.getElementById('grid-paper-btn').style.display='none';
@@ -2001,6 +2056,13 @@ function _suCancel(){
   _suEl('su-overlay').style.display='none';_suHideTip();
   if(_suVoldMode){_suVoldMode=false;_suVoldCb=null;toast('キャンセルしました');return;} // r046: Vold読込をやめる(何も読み込まない・現在の内容はそのまま)
   if(_suGridMode){_suGridMode=false;return;} // 方眼紙モード: PDFは読み込んでいない(drop-hint等も触っていない)ので、閉じるだけ(旧「戻る」と同じ動作)
+  if(_suReloadPrev){ // 53回目: 入れ替え読込のキャンセル=何も変えず元のPDFのまま作業を続ける(起動画面には戻さない)
+    const pv=_suReloadPrev;_suReloadPrev=null;
+    try{if(pdfDoc&&pdfDoc!==pv.doc)pdfDoc.destroy();}catch(_e){}
+    pdfDoc=pv.doc;_suPdf=null;
+    toast('キャンセルしました。今のPDFのまま続けられます');
+    return;
+  }
   pdfDoc=null;_suPdf=null;
   document.getElementById('drop-hint').style.display='';
   document.getElementById('grid-paper-btn').style.display='';
@@ -2041,6 +2103,7 @@ function _suStart(){
     startGridPaperMode();
     return;
   }
+  if(_suReloadPrev){const pv=_suReloadPrev;_suReloadPrev=null;_resetForNewPdf(pv.doc);} // 53回目: 入れ替え読込は、初期起動と同じ状態に戻してから描画する
   renderPage({page:parseInt(_suEl('su-page').value)||1,vec:_suEl('su-vec').checked,rot:_suEl('su-rot').checked,denom});
 }
 // ページの描画後(renderPageから呼ばれる)。縮尺適用 →(元図の線ON なら抽出)→(角度調整ON なら回転UI)
@@ -2090,7 +2153,13 @@ async function renderPage(o){
     // 静的位置に置くdrawCvは、transform-originも用紙左上と同じ実座標
     // (dcOffX,dcOffY)に明示的に合わせないと、zoom=1以外で必ずズレる。
     drawCv.style.transformOrigin = dcOffX + 'px ' + dcOffY + 'px';
-    await pg.render({canvasContext:pdfCtx,viewport:vp}).promise;
+    // 53回目(議題D): 描画の間だけ stroke() を差し替えて、極細線の最低線幅(PDF_MIN_LINE_PT)を保証する(Arecalのproxyと同じ考え方)。
+    //  描画が失敗しても必ず元に戻す(try/finally)。戻さないと、その後の方眼紙などの線まで太くなってしまう。
+    const _origStroke=pdfCtx.__proto__.stroke;
+    pdfCtx.stroke=function(){ if(this.lineWidth<PDF_MIN_LINE_PT)this.lineWidth=PDF_MIN_LINE_PT; _origStroke.apply(this,arguments); };
+    try{ await pg.render({canvasContext:pdfCtx,viewport:vp}).promise; }
+    finally{ delete pdfCtx.stroke; }
+    try{_lzc.rebuild();}catch(_e){} // 53回目: PDF描画後に縮小キャッシュを作り直す
     // r039(38回目): 旧フロー(元図の確認→縮尺→角度確認)は通らない。起動ダイアログの選択で
     // 縮尺適用 →(元図の線ON なら抽出)→(角度調整ON なら回転UI)の順に進める。
     await _startupAfterRender(pg,o);
@@ -2163,6 +2232,7 @@ function applyTrans(){
   }
   pdfCv.style.transform=t;drawCv.style.transform=t;
   redraw();
+  try{_lzc.update(zoom);}catch(_e){} // 53回目: ズームに応じて縮小キャッシュへ切替
 }
 function getLogi(e){
   const r=cvWrap.getBoundingClientRect();
@@ -2453,7 +2523,7 @@ function onMouseDown(e){
       const hitR=surveyMode?12:14;
       const hitS=surveyPts.findIndex(p=>Math.hypot(p.x-lxS,p.y-lyS)<hitR/zoom);
       if(hitS>=0){
-        pushUndo();surveyPts.splice(hitS,1);redraw();
+        pushUndo();surveyPts.splice(hitS,1);updSidebar();redraw();
         if(!surveyMode)toast('🗑 測点を削除',800);
         return;
       }
@@ -3353,7 +3423,8 @@ function updSidebar(){
     if(btn){btn.disabled=!hasAll;btn.style.opacity=hasAll?'1':'0.4';}
   });
   const clearBtn=document.getElementById('clear-btn');
-  if(clearBtn){clearBtn.disabled=!hasAll;clearBtn.style.opacity=hasAll?'1':'0.4';}
+  { const _hasObj=_hasAnyObject(); // 53回目: 山留・測点だけが残っている時も「全消去」を押せるように(PDF入れ替え読込は「オブジェクト0」が条件)
+    if(clearBtn){clearBtn.disabled=!_hasObj;clearBtn.style.opacity=_hasObj?'1':'0.4';} }
   // Voldia版: オブジェクトが無い場合は３Dイメージボタンをグレーアウトして押せなくする
   const calcBtn=document.getElementById('calc-btn');
   if(calcBtn){calcBtn.disabled=!hasAll;calcBtn.style.opacity=hasAll?'1':'0.4';calcBtn.style.cursor=hasAll?'pointer':'not-allowed';}
@@ -3416,6 +3487,7 @@ function drawGridPaper(){
   ctx.font = `${13*RS}px sans-serif`;
   const label = gridM >= 1 ? `${gridM}m` : `${gridM*1000}mm`;
   ctx.fillText(`グリッド: ${label} × ${label}　(1/${Math.round(scaleDenom)})`, 10*RS, 20*RS);
+  try{_lzc.rebuild();}catch(_e){} // 53回目: 方眼紙(開始・縮尺変更で再描画)の内容で作り直す
 }
 
 function startGridPaperMode(){
@@ -4230,6 +4302,7 @@ async function bakeRotation(angle){
   pdfCtx.translate(-W/2,-H/2);
   pdfCtx.drawImage(tmp,0,0);
   pdfCtx.restore();
+  try{_lzc.rebuild();}catch(_e){} // 53回目: 回転焼き込み後の内容で作り直す
   // 既存の描画点も回転
   const cx=W/2,cy=H/2,cosA=Math.cos(rad),sinA=Math.sin(rad),ncx=newW/2,ncy=newH/2;
   function rotPt(p){const rx=p.x-cx,ry=p.y-cy;return{x:ncx+rx*cosA-ry*sinA,y:ncy+rx*sinA+ry*cosA};}

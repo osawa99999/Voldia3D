@@ -1,4 +1,10 @@
 <!DOCTYPE html>
+<!-- v0182(53回目): 【テスト版】右パネル最下部に「PDFの最低線幅」スライダー(js/voldia_test_linewidth.js・あとで外す前提)。離すと今のPDFを描き直す。js/voldia_main.js は PDF_MIN_LINE_PT を let に。アプリ内左上の版表示を v0182 に更新。 -->
+<!-- v0181(53回目): PDF描画の極細線の最低線幅を 0.5pt に(ArecalのminLineWidth proxy 0.8ptと、無しの中間・ArecalとVoldiaで同値)。js/voldia_main.js のみ変更。アプリ内左上の版表示を v0181 に更新。 -->
+<!-- v0180(53回目): PDFの入れ替え読込。オブジェクトが1つも無い時は、PDFを読込済みでも別のPDFを初回と同じ流れ(起動ダイアログ)で読み込める。入れ替え時は配置モードも全削除・戻る/やり直し履歴は破棄。キャンセルすると今のPDFのまま。全消去は山留・測点だけ残る時も効く(js/voldia_main.js のみ変更)。アプリ内左上の版表示を v0180 に更新。 -->
+<!-- v0179(53回目): 右パネル=マニュアル関係(簡単な説明F1＋マニュアルダウンロード)を操作ガイドの上へ移動。操作ガイドは「▼」付きの折り畳み式(<details id="op-guide">・起動時は閉じる)。アプリ内左上の版表示を v0179 に更新。 -->
+<!-- v0178(53回目): 議題B=右パネルの一番下に「簡単な説明（F1）」と「マニュアルダウンロード」を横並びで設置(Arecal A093〜A100から移植)。js/voldia_manualdl.js を追加(確認中バー→○年○月○日版→ブラウザ標準DL。ファイル名 voldia_manual.pdf をHTMLと同じフォルダに置く)。HELPGUIDE_CFG の WORK_BTN_PARENT を #hg-btn-row に。アプリ内左上の版表示を v0178 に更新。 -->
+<!-- v0177(53回目): 低ズーム用の縮小キャッシュ(議題A・Arecal A112から移植)。js/voldia_lowzoomcache.js を追加しmain.jsより前に読込。アプリ内左上の版表示を v0177 に更新。 -->
 <!-- v0176(52回目): トーストの折り返しを整えた(#toast・#toast-topに text-wrap:balance+word-break:auto-phrase。「元に戻りま/す」のような1〜数文字だけの行・単語の途中切れを防ぐ)。HTMLはCSSとバージョン表示のみ。 -->
 <!-- v0175(52回目): キャンセルの挙動とトーストの統一(voldia_main.js)。HTMLの中身はバージョン表示のみ。 -->
 <!-- v0174(52回目): 山留の頂点修正を「元に戻す」に対応(voldia_main.js)。HTMLの中身はバージョン表示のみ。 -->
@@ -184,6 +190,21 @@ input.doboku-inp[type=text]{background:#1a1a2e;color:#e0e0e0;padding:3px 6px;
 #pdf-cv{position:absolute;top:0;left:0;z-index:1;transform-origin:0 0;
         image-rendering:pixelated;pointer-events:none;}
 #draw-cv{position:absolute;top:0;left:0;z-index:10;transform-origin:0 0;cursor:crosshair;}
+
+/* 53回目(議題B): 右パネル最下部の「簡単な説明（F1）」＋「マニュアルダウンロード」の横並び(Arecal A093〜A100と同じ見た目。HelpGuideが後から差し込むCSSに勝つよう #hg-btn-row を付けて詳細度を上げている) */
+#hg-btn-row{display:flex;gap:6px;}
+#hg-btn-row #hg-work-btn,#hg-btn-row #manual-dl-btn{flex:1;min-width:0;width:auto;margin-top:0;min-height:42px;padding:5px 4px;font-size:.76em;font-weight:700;line-height:1.28;color:#cde;background:#2a2a3a;border:1px solid #556;border-radius:6px;box-shadow:none;cursor:pointer;white-space:normal;text-align:center;display:flex;align-items:center;justify-content:center;}
+#hg-btn-row #hg-work-btn:active,#hg-btn-row #manual-dl-btn:active{filter:brightness(1.3);}
+#hg-btn-row #manual-dl-btn:disabled{opacity:.35;cursor:default;filter:none;} /* DL確認中・DL後のグレーアウト */
+/* v0179(53回目): 右パネルの「操作ガイド」を折り畳み式に(既定=閉じる)。▼=閉じている(押すと開く)/▲=開いている */
+#op-guide>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;user-select:none;}
+#op-guide>summary::-webkit-details-marker{display:none;}
+#op-guide>summary::after{content:'▼';font-size:.9em;color:#4fc3f7;}
+#op-guide[open]>summary::after{content:'▲';}
+#op-guide>summary:hover{filter:brightness(1.25);}
+#_manualDl .mdl-bar{position:relative;height:8px;width:260px;max-width:70vw;margin:0 auto 22px;border-radius:4px;background:#2b2f45;overflow:hidden;}
+#_manualDl .mdl-bar>i{position:absolute;top:0;bottom:0;left:-40%;width:38%;border-radius:4px;background:linear-gradient(90deg,#2a6be0,#6ea0ff);animation:mdlBar 1.1s ease-in-out infinite;}
+@keyframes mdlBar{0%{left:-40%;}100%{left:102%;}}
 
 .sdot{position:fixed;pointer-events:none;z-index:9000;transform:translate(-50%,-50%);display:none;}
 #sd-endpoint {width:10px;height:10px;border-radius:50%;background:rgba(255,50,50,.95);}
@@ -566,7 +587,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0176</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0182</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
@@ -762,8 +783,11 @@ D&D or クリックでロードしてください</p>
 
     <!-- r025(マスター指示⑦再修正): 「深さ入力」の項は現状と合っていない項目が
          あるとのマスター指摘により全削除。ESC行の色も暗すぎたため他行と統一。 -->
-    <div class="card" style="font-size:.72em;line-height:1.9;">
-      <b style="color:#4fc3f7;font-size:1.05em;">操作ガイド</b>
+    <!-- v0179(53回目): 操作ガイドは折り畳み式(▼=開く / ▲=閉じる)。起動時は閉じた状態。マニュアル関係の行は操作ガイドの上へ移動 -->
+    <!-- 53回目(議題B): 簡単な説明(F1)=HelpGuideが #hg-work-btn を作る / マニュアルダウンロード=js/voldia_manualdl.js が #manual-dl-btn を作る。横並び -->
+    <div class="card" style="padding:8px;"><div id="hg-btn-row"></div></div>
+    <details class="card" id="op-guide" style="font-size:.72em;line-height:1.9;">
+      <summary id="op-guide-sum"><b style="color:#4fc3f7;font-size:1.05em;">操作ガイド</b></summary>
       <div style="color:#aaa;margin-top:5px;">
         🔍 <b style="color:#ccc;">ホイール</b>: ズーム<br>
         🖱 <b style="color:#ccc;">中クリック / Space+ドラッグ</b>: パン<br>
@@ -774,7 +798,7 @@ D&D or クリックでロードしてください</p>
         <b style="color:#ccc;">ESC</b>: キャンセル<br>
         ⌨ <b style="color:#ccc;">F1</b>: 操作説明
       </div>
-    </div>
+    </details>
   </div>
 
   <!-- Fix13: スナップインジケーター -->
@@ -1493,6 +1517,7 @@ In addition, if you combine or link compiled forms of this Software with softwar
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="lib/earcut.js"></script>
+<script src="js/voldia_lowzoomcache.js"></script> <!-- 53回目: 低ズーム用の縮小キャッシュ(Arecal A112と同一)。main.jsより前 -->
 <script src="js/voldia_main.js"></script>
 
 <script src="js/voldia3d.js"></script>
@@ -1568,12 +1593,15 @@ window.HELPGUIDE_CFG = {
   DIR: 'Explan_A/', PREFIX: 'Explan_',   // v0148: モード別フォルダ Explan_A=Voldia(作図) / Explan_B=3Dイメージ / Explan_C=配置モード(下の監視で自動切替)
  
   ACCENT: '#e8a020',                       // Voldiaのアクセント色(--accent)
+  WORK_BTN_PARENT: '#hg-btn-row',          // 53回目: 右パネル最下部の横並び行に「簡単な説明（F1）」ボタンを置く(隣にマニュアルダウンロード)
   START_BTN_PARENT: '#cv-wrap',            // 起動画面(中央ビューの左下)に出すボタン。cv-wrapは position:relative
   START_VISIBLE: function () { var e = document.getElementById('drop-hint'); return !!e && getComputedStyle(e).display !== 'none'; },
   TOAST_PC: '“簡単な説明”は、F1キーでいつでも呼び出せます。'
 };
 </script>
 <script src="js/voldia_helpguide.js"></script>
+<script src="js/voldia_test_linewidth.js"></script> <!-- 【テスト用・あとで外す】PDFの最低線幅スライダー。main.jsより後。外す時はこの1行とファイルを消す -->
+<script src="js/voldia_manualdl.js"></script> <!-- 53回目(議題B): マニュアルダウンロードボタン(Arecal A100から移植)。helpguideより後 -->
 <script>
 // 起動画面(#drop-hint)の表示/非表示に合わせて、起動画面のボタンを出し入れする(voldia_main.jsは触らず、スタイル変化を見張る)
 (function () {
