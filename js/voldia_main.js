@@ -1,4 +1,4 @@
-// 53回目(議題D+テスト用スライダー): PDF描画の極細線の最低線幅 PDF_MIN_LINE_PT=0.5pt(Arecalのminproxy 0.8ptと、無しの中間。renderPage内のstroke差し替え)。
+// 53回目(議題D): PDF描画の極細線の最低線幅 PDF_MIN_LINE_PT=0.6pt(確定。Arecalのminproxy 0.8ptと、無しの間で好みを聞いて決定。renderPage内のstroke差し替え)。テスト用スライダーは撤去済み。
 // 53回目(議題C): PDFの入れ替え読込。オブジェクトが1つも無ければ、読込済みでも別のPDFを初回と同じ流れ(起動ダイアログ)で読める。_pdfLoadGate/_hasAnyObject/_resetForNewPdf/_suReloadPrev。全消去は山留・測点だけ残る時も効く。
 // 53回目(議題A): 低ズーム用の縮小キャッシュをArecal(A112)から移植。js/voldia_lowzoomcache.js(新規・Arecalと同一モジュール)+ここにアダプタ(_lzc/_lzcIsTablet)。rebuild()=PDF描画後・方眼紙描画後(drawGridPaper末尾)・回転焼き込み後(bakeRotation末尾)、update(zoom)=applyTrans末尾。Vold読込後のrebuildは voldia_export.js(loadBackgroundImageDataURL)。表示専用・PCのみ。
 // 52回目(マスター要望): キャンセルの挙動とトーストの統一。ツールが終了する右クリック/ESCは全て cancelNotice()=下部のツール解説テキストを消して「キャンセルしました」。四角形/多角形/山留の右クリック・測点設置(クリック待ち)の右クリック・縮尺変更(Esc/右クリックで閉じる)・ノースアロー(右クリック)・保存パネル・LANDXML/GLB/3D_DXF確認の右クリックに対応。
@@ -70,10 +70,10 @@ pdfjsLib.GlobalWorkerOptions.workerSrc=
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.12.313/pdf.worker.min.js';
 
 const RS=4; // RENDER_SCALE — Arecalと同値（RS=4で面積計算が正確）
-// 53回目(議題D): PDF描画時の極細線の最低線幅。単位は「用紙座標のpt」(PDF.jsはlineWidthをptでctxに渡す。RS=4なら 1pt=4canvas px なので 0.5pt=2px)。
-//  Arecal v0.0401 の minLineWidth proxy を移植。Arecalは 0.8pt(=3.2px)で線が濃すぎ、Voldiaは無し(=元の太さ)で薄かったため、中間の 0.5pt にそろえた(ArecalとVoldiaで同じ値にする)。
-//  上げるほど細線が太く濃くなる。0にすると従来のVoldia(元の線幅のまま)。
-let PDF_MIN_LINE_PT=0.5; // 53回目: テスト用スライダー(js/voldia_test_linewidth.js)で変えられるように let。スライダーを外す時は const に戻してよい
+// 53回目(議題D): PDF描画時の極細線の最低線幅。単位は「用紙座標のpt」(PDF.jsはlineWidthをptでctxに渡す。RS=4なら 1pt=4canvas px なので 0.6pt=2.4px)。
+//  Arecal v0.0401 の minLineWidth proxy を移植。Arecalは 0.8pt(=3.2px)で線が濃すぎ、Voldiaは無し(=元の太さ)で薄かった。テスト用スライダーで見比べ、好みを聞いて 0.6pt に確定(ArecalもVoldiaと同じ 0.6 にする)。
+//  上げるほど細線が太く濃くなる。0にすると元の線幅のまま。変える時はこの数字だけ書き換える(PDFを読み込み直すと反映)。
+const PDF_MIN_LINE_PT=0.6;
 let SNAP_PX=16; // スナップ距離px（スライダーで変更可能）
 let slopeAngleDeg = 45; // v0.0014: 法面角度（度）デフォルト45°
 window._vertexQuantMm = 10; // v0.0024: 頂点量子化(mm) デフォルトを10mmに変更（0=従来5μm精度）
