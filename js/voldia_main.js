@@ -1,3 +1,4 @@
+// 53回目(議題E): ロック付きPDFを完全ブロックに変更(_pdfLockInfo/_showLockedPdfBlock。loadPDFで、状態を変える前に判定)。
 // 53回目(議題D): PDF描画の極細線の最低線幅 PDF_MIN_LINE_PT=0.6pt(確定。Arecalのminproxy 0.8ptと、無しの間で好みを聞いて決定。renderPage内のstroke差し替え)。テスト用スライダーは撤去済み。
 // 53回目(議題C): PDFの入れ替え読込。オブジェクトが1つも無ければ、読込済みでも別のPDFを初回と同じ流れ(起動ダイアログ)で読める。_pdfLoadGate/_hasAnyObject/_resetForNewPdf/_suReloadPrev。全消去は山留・測点だけ残る時も効く。
 // 53回目(議題A): 低ズーム用の縮小キャッシュをArecal(A112)から移植。js/voldia_lowzoomcache.js(新規・Arecalと同一モジュール)+ここにアダプタ(_lzc/_lzcIsTablet)。rebuild()=PDF描画後・方眼紙描画後(drawGridPaper末尾)・回転焼き込み後(bakeRotation末尾)、update(zoom)=applyTrans末尾。Vold読込後のrebuildは voldia_export.js(loadBackgroundImageDataURL)。表示専用・PCのみ。
@@ -1290,7 +1291,9 @@ let _confirmQueue = Promise.resolve();
 function customAlert(msg){
   const run = ()=> new Promise(resolve=>{
     const m=document.getElementById('confirm-modal');
-    document.getElementById('confirm-modal-msg').textContent=msg;
+    const msgEl=document.getElementById('confirm-modal-msg');
+    msgEl.textContent=msg;
+    const prevWS=msgEl.style.whiteSpace;msgEl.style.whiteSpace='pre-wrap'; // 53回目: 長い行は折り返す(狭い画面でロック付きPDFの案内が枠からはみ出さないように)。改行はそのまま
     m.style.display='flex';
     const yesBtn=document.getElementById('confirm-modal-yes');
     const noBtn=document.getElementById('confirm-modal-no');
@@ -1299,6 +1302,7 @@ function customAlert(msg){
     noBtn.style.display='none';
     const cleanup=()=>{
       m.style.display='none';
+      msgEl.style.whiteSpace=prevWS;
       yesBtn.textContent=prevLabel;
       noBtn.style.display='';
       resolve();
@@ -1387,12 +1391,43 @@ function _resetForNewPdf(oldDoc){
   try{if(oldDoc&&oldDoc!==pdfDoc)oldDoc.destroy();}catch(_e){}
   updSidebar();redraw();
 }
+// 53回目(議題E): ロック付きPDFの完全ブロック(Arecal A117と同じ方針)。
+//  ・「開くためのパスワード」付き(PasswordException)と、権限制限付き(印刷/編集/コピー/注釈のどれか1つでも禁止)は、読み込まない。
+//  ・読み込む「前」に判定する(今の図面・作業内容・状態には一切触れない。PDF入れ替え読込でも同じ)。判定そのものが失敗した時は従来どおり読み込む(null扱い)。
+//  ・文面は「ロックを解除して持ってこい」と書かない(権利者がかけたロックの回避を勧める形になるため)。「ロックの無い版を、提供元(権利者)にご用意いただいて」とする。
+//  ・Voldファイルは元の図面ページの画像を持つだけでPDF本体は無いので、Vold読込にこの判定は無い。
+// 判定: ロックが無ければ null。ロックがあれば {kind:'perm',items:[禁止されている項目名]}
+async function _pdfLockInfo(pdf){
+  try{
+    const p=await pdf.getPermissions(); // 暗号化なし→null。あり→「許可されている」権限フラグの配列
+    if(!p)return null;
+    const F=pdfjsLib.PermissionFlag||{PRINT:0x04,MODIFY_CONTENTS:0x08,COPY:0x10,MODIFY_ANNOTATIONS:0x20};
+    const items=[[F.PRINT,'印刷'],[F.MODIFY_CONTENTS,'編集（内容の変更）'],[F.COPY,'コピー（内容の取り出し）'],[F.MODIFY_ANNOTATIONS,'注釈の追加・変更']];
+    const locked=items.filter(x=>!p.includes(x[0])).map(x=>x[1]);
+    return locked.length?{kind:'perm',items:locked}:null;
+  }catch(e){console.warn('permissions check failed',e);return null;}
+}
+// ブロック表示(OKのみの通知ダイアログ=customAlert)
+function _showLockedPdfBlock(info){
+  const body=(info.kind==='password')
+    ?'このPDFには、「開くためのパスワード」が設定されています。'
+    :'このPDFには、次のロック（権限制限）が設定されています。\n'+info.items.map(s=>'　・'+s).join('\n');
+  customAlert('🔒 このPDFは使用できません\n\n'+body
+    +'\n\nセキュリティ上の理由により、Voldiaではロックされたデータは使用できません。\n\n'
+    +'ロックの無い版を、図面の提供元（権利者）にご用意いただいてから、読み込んでください。');
+}
 function loadPDF(file,reload){
   document.getElementById('loading').style.display='block';
   const rd=new FileReader();
   rd.onload=()=>{
     pdfjsLib.getDocument(new Uint8Array(rd.result)).promise
-      .then(pdf=>{
+      .then(pdf=>_pdfLockInfo(pdf).then(info=>{
+        if(info){ // ロック付き: 何も変えずにブロック(判定は、状態を変える処理より必ず前)
+          document.getElementById('loading').style.display='none';
+          try{pdf.destroy();}catch(_e){}
+          _showLockedPdfBlock(info);
+          return;
+        }
         _suReloadPrev=reload?{doc:pdfDoc}:null; // 53回目: 入れ替え読込。キャンセルされたら元のPDFへ戻す
         pdfDoc=pdf;
         document.getElementById('drop-hint').style.display='none';
@@ -1400,9 +1435,12 @@ function loadPDF(file,reload){
         hideUiBlockOverlays();
         document.getElementById('loading').style.display='none';
         showStartupDialog(pdf); // r039: ページ選択/元図の線/縮尺/角度調整を起動ダイアログに統合
-      })
-      .catch(err=>{alert('PDF読込エラー: '+err.message);
-        document.getElementById('loading').style.display='none';});
+      }))
+      .catch(err=>{
+        document.getElementById('loading').style.display='none';
+        if(err&&err.name==='PasswordException'){_showLockedPdfBlock({kind:'password'});return;} // 英語のエラー表示は出さず、日本語のブロック表示にする
+        alert('PDF読込エラー: '+err.message); // 壊れたPDF等は従来どおり
+      });
   };
   rd.readAsArrayBuffer(file);
 }
