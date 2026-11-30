@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0103(53回目): ビューアのひな形 r4(書き出しビューアの最下部に規約への注意書き)に合わせて、ひな形の読込を ?v=r4 に(キャッシュ対策)。js/voldia_placement.js の VIEWER_TEMPLATE_VER_NEED=r4。HTMLの中身はそれ以外変更なし。 -->
 <!-- v0102(52回目): 「Enterで繰り返し配置」と案内バナーの完全な排他表示(JS)。HTMLの中身は変更なし(読み込み直し用に版だけ上げた)。 -->
 <!-- v0101(52回目): トーストの折り返しを整えた(CSSのみ。text-wrap:balance+word-break:auto-phrase)。 -->
 <!-- v0100(52回目): キャンセル表示の統一・「Enterで繰り返し配置」を画面上部へ(JS r160)。HTMLの中身は変更なし(読み込み直し用に版だけ上げた)。 -->
@@ -657,7 +658,7 @@
 
 <script src="data/voldia_models.js"></script>
 <script src="data/voldia_scaffold_tex.js"></script>
-<script src="data/voldia_viewer_template.js?v=r3"></script> <!-- v0089(47回目): HTML書き出しのViewer一体型HTMLのひな形 --> <!-- v0082(45回目): 足場のテクスチャ画像 -->
+<script src="data/voldia_viewer_template.js?v=r4"></script> <!-- v0089(47回目): HTML書き出しのViewer一体型HTMLのひな形 --> <!-- v0082(45回目): 足場のテクスチャ画像 -->
 <!-- v0094(48回目): ①左パネルの「Voldiaに戻る」と「保存」の間隔を他のボタンとそろえた(#voldia-save-btnにmargin-top:6px) ②「Vold出力」→「保存(Vold出力)」・「印刷(A3 PDF)」の括弧の中を小さい字に(.btn-sub)。ロジックは js/voldia_placement.js r149(右クリック/Escでダイアログをキャンセル・白丸・構台の右クリックで1つ戻る・Enter繰り返しの表示・●の吸着・線のマウスオーバー表示)。 -->
 <!-- v0080(41回目): 左パネルの「印刷」の上に「📷 範囲スクショ」を追加(#voldia-shot-btn)。押すと画面全体が範囲選択モードになり(#shot-select-overlay)、ドラッグした範囲をそのままPNG保存する。背景色の変更は無し。ロジックは voldia_placement.js の「範囲スクショ」ブロック。 -->
 <div id="shot-select-overlay"><div id="shot-select-box"></div></div>

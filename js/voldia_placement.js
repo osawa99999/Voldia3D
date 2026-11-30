@@ -1,3 +1,4 @@
+// 53回目: ビューアのひな形を r4 に(書き出したビューアHTMLの最下部に、規約への注意書きを追加。data/voldia_viewer_template.js も r4 に差し替えること)。VIEWER_TEMPLATE_VER_NEED='r4'。
 // r160(52回目・続き2): 「Enterで繰り返し配置」と案内バナー(配置してください/右クリックでキャンセル)を完全な排他表示にした(タイミング頼みの250msポーリングをやめ、バナー変化の瞬間に同期して切り替え)。
 // r160(52回目・続き): キャンセル表示の統一=ツールが終了するキャンセル(右クリック・Esc・各ダイアログのキャンセルボタン・範囲スクショ中止)は全て「キャンセルしました」(_cancelExit)。「Enterで繰り返し配置」の表示を画面上部の案内表示(#placement-mode-msg)と同じ見た目・位置に変更。
 // r160(52回目・マスター報告 Voldia_261127_0838.vold): 山留ハッチが壁面より手前に浮く不具合の根本修正。山留パネルの『外向き』を図形の重心方向でなく符号付き面積から決めた本当の外向き法線にした(凹んだ山留の辺で向きが逆になっていた)。本体 voldia3d.js と同じ式。
@@ -1397,7 +1398,7 @@ window.addEventListener('message', function(ev) {
     const ov = document.getElementById('vhtml-confirm-overlay');
     if (!btn || !ov) return;
     let busy = false;
-    const VIEWER_TEMPLATE_VER_NEED = 'r3'; // data/voldia_viewer_template.js の版(tools/make_viewer_template.py の VER と同じ)
+    const VIEWER_TEMPLATE_VER_NEED = 'r4'; // data/voldia_viewer_template.js の版(tools/make_viewer_template.py の VER と同じ)
     const LIBS = [['three.min.js', 'three.min.js'], ['OrbitControls.js', 'OrbitControls.js'], ['GLTFLoader.js', 'GLTFLoader.js']];
     function openConfirm() { ov.style.display = 'flex'; controls.enabled = false; }
     function closeConfirm() { ov.style.display = 'none'; controls.enabled = true; }

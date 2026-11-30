@@ -7,5 +7,5 @@ i=src.find('<script>\n// ===='); assert i>0
 src=src[:i]+'<!--VOLDIA_LIBS-->\n'+src[i:]
 a='const INLINE_GLB_BASE64 = "";'; b='const INLINE_ANNOTATIONS = [];'; assert src.count(a)==1 and src.count(b)==1
 src=src.replace(a,'const INLINE_GLB_BASE64 = "%%VOLDIA_GLB_BASE64%%";').replace(b,'const INLINE_ANNOTATIONS = %%VOLDIA_ANNOTATIONS%%;').replace('<title>Voldia 3D Viewer</title>','<title>%%VOLDIA_TITLE%%</title>')
-VER='r3'  # ひな形を直したらここを上げる(配置モード側 voldia_placement.js の VIEWER_TEMPLATE_VER_NEED と同じにする。古いひな形のまま書き出すのを防ぐ)
-open('data/voldia_viewer_template.js','w',encoding='utf-8').write('// ひな形の版: '+VER+' (47回目: 影の範囲と向き・吹き出し・空色・影ON/OFF・robots noindex)\nwindow.VOLDIA_VIEWER_TEMPLATE_VER = '+json.dumps(VER)+';\nwindow.VOLDIA_VIEWER_TEMPLATE = '+json.dumps(src,ensure_ascii=False)+';\n')
+VER='r4'  # ひな形を直したらここを上げる(配置モード側 voldia_placement.js の VIEWER_TEMPLATE_VER_NEED と同じにする。古いひな形のまま書き出すのを防ぐ)
+open('data/voldia_viewer_template.js','w',encoding='utf-8').write('// ひな形の版: '+VER+' (47回目: 影の範囲と向き・吹き出し・空色・影ON/OFF・robots noindex / 53回目 r4: 画面最下部に規約への注意書き)\nwindow.VOLDIA_VIEWER_TEMPLATE_VER = '+json.dumps(VER)+';\nwindow.VOLDIA_VIEWER_TEMPLATE = '+json.dumps(src,ensure_ascii=False)+';\n')

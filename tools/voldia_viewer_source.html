@@ -87,7 +87,7 @@
   /* 操作ガイド（画面下部） */
   #controls-guide {
     position: absolute;
-    bottom: 16px;
+    bottom: 46px;
     left: 50%;
     transform: translateX(-50%);
     z-index: 100;
@@ -111,7 +111,7 @@
   /* トースト通知 */
   #toast {
     position: absolute;
-    bottom: 64px;
+    bottom: 94px;
     left: 50%;
     transform: translateX(-50%);
     background: rgba(33, 40, 50, 0.95);
@@ -125,6 +125,23 @@
     opacity: 0;
     transition: opacity 0.25s;
     box-shadow: 0 3px 12px rgba(0,0,0,0.6);
+  }
+
+  /* 53回目: 規約への注意書き(画面最下部・常に表示。操作の邪魔にならないよう小さく、クリックは素通し) */
+  #terms-notice {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 90;
+    padding: 4px 14px 5px;
+    background: rgba(15, 20, 26, 0.78);
+    border-top: 1px solid #2c3640;
+    color: #8fa3ad;
+    font-size: 0.66em;
+    line-height: 1.5;
+    text-align: center;
+    pointer-events: none;
   }
 </style>
 
@@ -155,7 +172,14 @@
   🖱 <span class="key">ホイールクリック</span>: 指定位置にフォーカス移動
 </div>
 
+<div id="terms-notice">※ 本ビューアはVoldiaが書き出した参考表示用のデータです。形状・配置は参考値で、正確性・完全性は保証されません。業務・施工等に使う場合は、利用者の責任で別途検証してください。図面等の権利は各権利者に帰属します。許諾の範囲を超えた第三者への提供や、本ビューアの構成部分の抽出・改変・転用・公開は禁止です（詳細はVoldiaの利用規約）。</div>
+
 <div id="toast"></div>
+
+<script>
+/* 53回目: 規約の注意書き(画面最下部)の高さに合わせて、操作ガイドとトーストの位置を上げる(狭い画面で注意書きが増行しても重ならないように) */
+(function(){function f(){var n=document.getElementById('terms-notice'),g=document.getElementById('controls-guide'),t=document.getElementById('toast');if(!n)return;var h=n.offsetHeight;if(g)g.style.bottom=(h+8)+'px';if(t)t.style.bottom=(h+56)+'px';}window.addEventListener('resize',f);f();})();
+</script>
 
 <script>
 // ============================================================
