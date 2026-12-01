@@ -1,3 +1,4 @@
+// 54回目(r162): 足場の編集の段数対応。1段=編集ボタンをグレーアウト(開口は消える)・2段=編集で1段だけ抜く・3段以上=従来(2段抜く)。段数を変えると穴が縮む/消える。2段で抜いた箇所は3段にすると2段抜きで現れる。上限は _scfMaxOpenRows 1か所。
 // 53回目: ビューアのひな形を r4 に(書き出したビューアHTMLの最下部に、規約への注意書きを追加。data/voldia_viewer_template.js も r4 に差し替えること)。VIEWER_TEMPLATE_VER_NEED='r4'。
 // r160(52回目・続き2): 「Enterで繰り返し配置」と案内バナー(配置してください/右クリックでキャンセル)を完全な排他表示にした(タイミング頼みの250msポーリングをやめ、バナー変化の瞬間に同期して切り替え)。
 // r160(52回目・続き): キャンセル表示の統一=ツールが終了するキャンセル(右クリック・Esc・各ダイアログのキャンセルボタン・範囲スクショ中止)は全て「キャンセルしました」(_cancelExit)。「Enterで繰り返し配置」の表示を画面上部の案内表示(#placement-mode-msg)と同じ見た目・位置に変更。
@@ -2049,6 +2050,8 @@ window.addEventListener('message', function(ev) {
   function _scfRefreshInfo() {
     const s = parseInt(scaffoldParams.steps, 10) || 0, n = parseInt(scaffoldParams.spans, 10) || 0;
     const w = parseFloat(document.getElementById('scf-width').value) || 0.9;
+    const eb = document.getElementById('scf-btn-edit'); // 54回目: 1段の足場は開口を作れない=編集ボタンをグレーアウト(disabled=配置HTMLの他のボタンと同じ流儀)
+    if (eb) eb.disabled = !(s >= 2);
     const el = document.getElementById('scf-info');
     if (!el) return;
     if (s < 1 || n < 1) { el.textContent = '段・列は1以上を入力してください'; return; }
@@ -2137,7 +2140,7 @@ window.addEventListener('message', function(ev) {
         const x = M + col * cw, y = M + (steps - 1 - r) * ch;
         if (open.has(r + ',' + col)) { c.fillStyle = '#ffffff'; c.fillRect(x, y, cw, ch); c.strokeStyle = '#9aa7b3'; c.setLineDash([3, 3]); c.strokeRect(x + .5, y + .5, cw - 1, ch - 1); c.setLineDash([]); }
         else if (sideImg && (sideImg.complete !== false)) { try { c.drawImage(sideImg, x, y, cw, ch); } catch (e) { /* 読み込み中 */ } }
-        if (r >= 2) { c.fillStyle = 'rgba(40,50,60,0.22)'; c.fillRect(x, y, cw, ch); } // 編集できない段は暗くする
+        if (r >= _scfMaxOpenRows(steps)) { c.fillStyle = 'rgba(40,50,60,0.22)'; c.fillRect(x, y, cw, ch); } // 編集できない段は暗くする
       }
     }
     for (let col = 0; col < spans; col++) { // 足元(ジャッキベース部)。開口の下は描かない
@@ -2150,8 +2153,10 @@ window.addEventListener('message', function(ev) {
     const s = parseInt(scaffoldParams.steps, 10), n = parseInt(scaffoldParams.spans, 10);
     if (!(s >= 1 && s <= SCF.MAX_STEPS)) { showToast(`⚠ 段数は1〜${SCF.MAX_STEPS}で入力してください`); _scfSelectParam('steps'); return; }
     if (!(n >= 1 && n <= SCF.MAX_SPANS)) { showToast(`⚠ 列数は1〜${SCF.MAX_SPANS}で入力してください`); _scfSelectParam('spans'); return; }
-    scaffoldParams.open = [..._scfOpenSet(s, n, scaffoldParams.open)];
+    // 54回目: ここでは開口を整理し直さない(2段で隠れている2段目の穴を捨てると、3段に上げた時に2段抜きに戻らない)。見える/作られる開口は _scfOpenSet が段数で絞る。「配置」を押した時に確定する。
+    if (s < 2) return; // 1段の足場は開口なし(編集ボタンはグレーアウト済み。念のため)
     _scfEdit = { steps: s, spans: n, img: null };
+    _scfEditSyncUi(s);
     if (window.SCAFFOLD_TEX && window.SCAFFOLD_TEX.side) { const im = new Image(); im.onload = () => { if (_scfEdit) { _scfEdit.img = im; _scfEditDraw(); _scfEditScrollToBottom(); } }; im.src = window.SCAFFOLD_TEX.side; }
     document.getElementById('scaffold-edit-ui').style.display = 'block';
     _scfEditDraw();
@@ -2159,14 +2164,25 @@ window.addEventListener('message', function(ev) {
   }
   // 編集できるのは一番下の段(とその上)だけなので、開いた時は一番下が見える位置から始める(8段以上だと下の段がスクロールの外に隠れていた)
   function _scfEditScrollToBottom() { const sc = document.getElementById('scf-edit-scroll'); if (sc) sc.scrollTop = sc.scrollHeight; }
+  function _scfEditSyncUi(steps) { // 54回目: 段数に合わせて案内文と「2段まとめて」の有効/無効を切り替える
+    const help = document.getElementById('scf-edit-help'), pair = document.getElementById('scf-edit-pair'), lab = document.getElementById('scf-edit-pairlabel');
+    const two = steps === 2;
+    if (help) help.innerHTML = two ? '開けたい所を<b>ダブルクリック</b>（もう一度で元に戻る）。2段の足場で開けられるのは<b>最下段の1段だけ</b>です（暗い段は編集できません）。'
+                                   : '開けたい所を<b>ダブルクリック</b>（もう一度で元に戻る）。編集できるのは<b>最下段とその上の段</b>だけです（暗い段は編集できません）。';
+    if (pair) pair.disabled = two;
+    if (lab) lab.style.opacity = two ? '0.45' : '';
+  }
   function _scfEditToggle(r, c) { // (r,c)=下からr段目・左からc列目
-    const { steps, spans } = _scfEdit; if (r >= 2 || r >= steps) { showToast('編集できるのは「最下段とその上の段」だけです'); return; }
-    const set = _scfOpenSet(steps, spans, scaffoldParams.open), key = (rr) => rr + ',' + c;
-    const pair = document.getElementById('scf-edit-pair').checked && steps >= 2;
+    const { steps, spans } = _scfEdit, maxR = _scfMaxOpenRows(steps);
+    if (r >= maxR) { showToast(maxR === 1 ? '2段の足場で編集できるのは「最下段」だけです' : '編集できるのは「最下段とその上の段」だけです'); return; }
+    // 54回目: 2段の足場は1段だけ抜く。ただし後で3段以上にした時に「先に抜いた箇所は2段抜き」になるよう、2段の時も(1段目・2段目)の両方を保持する。
+    //   2段目は上限で隠れて見えない・当たり判定にも出ない(_scfOpenSet)。2段で隠れた穴を捨てないよう、ここでは生の一覧(scaffoldParams.open)を直接いじる。
+    const raw = new Set((scaffoldParams.open || []).map(e => String(e))), key = (rr) => rr + ',' + c;
+    const pair = steps === 2 || (document.getElementById('scf-edit-pair').checked && steps >= 2);
     const rows = pair ? [0, 1] : [r];
-    const allOpen = rows.every(rr => set.has(key(rr)));
-    rows.forEach(rr => { if (allOpen) set.delete(key(rr)); else set.add(key(rr)); });
-    scaffoldParams.open = [...set];
+    const allOpen = rows.filter(rr => rr < maxR).every(rr => raw.has(key(rr))); // 見える段だけで「開いているか」を判定(隠れた段の有無で押しても変わらない状態にならない)
+    rows.forEach(rr => { if (allOpen) raw.delete(key(rr)); else raw.add(key(rr)); });
+    scaffoldParams.open = [...raw];
     _scfEditDraw();
   }
   document.getElementById('scf-btn-edit').addEventListener('click', _scfEditOpen);
@@ -2261,11 +2277,15 @@ window.addEventListener('message', function(ev) {
   // 開口(r134・マスター要望「足場に車両通行用の開口」): 側面の絵と床板を消す。r141で当たり判定も開口を抜く(_scfSolidParts / getCollisionBoxes)。
   //   消せるのは「最下段(r=0)とその上の段(r=1)」だけ。cell=(r,c): r=下からの段(0始まり)・c=左からの列(0始まり)。前後の両面を同時に消す(車両は前→後ろへ通り抜ける)。
   //   隣り合う2つの開口の間は、境目の枠(小口の絵)・ジャッキベース・足元の影の柱も消す。
+  // 54回目(r162・マスター指示): 開けられる段数の上限は 1段の足場=0(開口なし・編集ボタンもグレーアウト)・2段=1段だけ・3段以上=2段(従来どおり)。
+  //   上限は「段数-1(最上段は床の屋根として残す)と2のうち小さい方」1か所(_scfMaxOpenRows)。開口の判定はすべて _scfOpenSet を通るので、段数を下げれば穴は縮み/消える。
+  //   段数を上げた時に「先に抜いた穴を2段抜きにする」ため、2段の足場を編集した時は2段目の穴も裏で保持する(_scfEditToggle)。2段の間は上限で隠れて見えず、3段にすると現れる。
+  function _scfMaxOpenRows(steps) { return Math.max(0, Math.min(2, steps - 1)); }
   function _scfOpenSet(steps, spans, list) {
-    const s = new Set();
+    const s = new Set(), maxR = _scfMaxOpenRows(steps);
     for (const e of (list || [])) {
       const r = Array.isArray(e) ? e[0] : parseInt(String(e).split(',')[0], 10), c = Array.isArray(e) ? e[1] : parseInt(String(e).split(',')[1], 10);
-      if (r >= 0 && r < Math.min(2, steps) && c >= 0 && c < spans) s.add(r + ',' + c);
+      if (r >= 0 && r < maxR && c >= 0 && c < spans) s.add(r + ',' + c);
     }
     return s;
   }
