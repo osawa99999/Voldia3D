@@ -1,3 +1,4 @@
+// r019(54回目): LANDXML出力に床(現状地盤GL=y0の水平面・外接矩形−掘削の穴)を追加(_llAddGroundFloor)。GLB・3D_DXFは無変更。前版=orig/voldia_landlogic_r018.js
 // r018(50回目・修正提案書v002 1A): 測点が0個でもGLB・3D_DXF・LANDXMLを出せるように。原点=仮原点=オブジェクトの左上角(_llResolveOrigin が virtual:true を返し、_oxM/_ozM=0)。出力の中身(三角形・頂点の形)は変えない。前版=orig/voldia_landlogic_r017.js
 // ════════════════════════════════════════════════════════════
 //  Land Logic  ★現行バージョン: r015 (41回目セッション)
@@ -518,10 +519,143 @@
     x.push('</LandXML>');
     return { xml: x.join('\n') + '\n', vertCount: outVerts.length, faceCount: faces.length, skipDegenerate: skipDegenerate, skipDup: skipDup, flipped: flipped, vertical: vertical };
   }
+
+  // ── r019(54回目・マスター指示): LANDXML出力に「床」を足す ──────────────────────────────
+  // 目的: 離れた根切オブジェクトの間・周りが穴(何も無い)のままだと、重機MG側で面が途切れる。そこで
+  //   「掘削の穴(GL蓋を除いた開口の縁=GL(y=0)の輪郭)」を穴として抜いた、水平な床を1枚足す(LANDXMLだけ。GLB・3D_DXFは変更なし)。
+  // 仕様(マスター確定): 床の高さ=現状地盤GL。出力座標は「現状地盤=0」(上のr012・voldia3d.jsのGL設定の反映=D+=glOff 参照)なので床は y=0 で、
+  //   穴の縁(法面の上端=y=0)と段差なしでつながる。範囲=出力メッシュの東西南北の最大外側(=根切の「余掘り＋法面の最大外側」)の外接矩形(北上げ後の軸平行)。
+  // 作り方: ①_llMeshToLandXML と同じ整理(同一座標の統合・縮退/重複の除外)をした三角形の「1回しか使われていない辺」のうち両端が y=0 のものを集める(=穴の縁)
+  //   ②縁をつないで輪にする ③外接矩形(外周)−縁の輪(穴)を earcut で三角形に分ける ④縁の頂点は元の座標をそのまま使う(壁の天端と同じ頂点になる)。
+  //   三角形の向きは _llMeshToLandXML が上向きにそろえる。縁が無い(穴が開いていない)時は床を足さない(null)。
+  function _llAddGroundFloor(positions, indices){
+    if(typeof earcut !== 'function'){ console.warn('[LAND-LOGIC] earcutが無いため床を足せません'); return null; }
+    const Y_EPS = 1e-4;                                           // 4桁に丸めた後のy=0判定(_llMeshToLandXMLの座標桁と同じ)
+    const idMap = new Map(), vE = [], vN = [], vY = [], vSrc = [];  // 統合後の頂点: E,N,高さ,元の頂点番号
+    const idOf = function(vi){
+      const E = Number(_llFix4(positions[vi*3])), Y = Number(_llFix4(positions[vi*3+1])), N = Number(_llFix4(-positions[vi*3+2]));
+      const key = E + ',' + N + ',' + Y;
+      let id = idMap.get(key);
+      if(id === undefined){ id = vE.length; vE.push(E); vN.push(N); vY.push(Y); vSrc.push(vi); idMap.set(key, id); }
+      return id;
+    };
+    const edgeCount = new Map(), faceSet = new Set();
+    let minE = Infinity, maxE = -Infinity, minN = Infinity, maxN = -Infinity;
+    for(let i = 0; i < indices.length; i += 3){
+      const a = idOf(indices[i]), b = idOf(indices[i+1]), c = idOf(indices[i+2]);
+      if(a === b || b === c || c === a) continue;
+      const e1x = vE[b]-vE[a], e1y = vN[b]-vN[a], e1z = vY[b]-vY[a], e2x = vE[c]-vE[a], e2y = vN[c]-vN[a], e2z = vY[c]-vY[a];
+      const cx = e1y*e2z - e1z*e2y, cy = e1z*e2x - e1x*e2z, cz = e1x*e2y - e1y*e2x;
+      if(Math.sqrt(cx*cx + cy*cy + cz*cz) / 2 < 1e-4) continue;    // _llMeshToLandXMLが捨てる三角形は数えない(出力に残る面だけで縁を決める)
+      const fk = [a, b, c].sort(function(p, q){ return p - q; }).join('-');
+      if(faceSet.has(fk)) continue; faceSet.add(fk);
+      [a, b, c].forEach(function(v){ if(vE[v] < minE) minE = vE[v]; if(vE[v] > maxE) maxE = vE[v]; if(vN[v] < minN) minN = vN[v]; if(vN[v] > maxN) maxN = vN[v]; });
+      [[a, b], [b, c], [c, a]].forEach(function(e){ const k = e[0] < e[1] ? e[0] + '_' + e[1] : e[1] + '_' + e[0]; edgeCount.set(k, (edgeCount.get(k) || 0) + 1); });
+    }
+    if(!isFinite(minE)) return null;
+    // 穴の縁 = 1回しか使われていない辺で両端がGL(y=0)のもの
+    const adj = new Map(); let rimEdges = 0, openElsewhere = 0;
+    edgeCount.forEach(function(cnt, k){
+      if(cnt !== 1) return;
+      const p = k.split('_'), a = +p[0], b = +p[1];
+      if(Math.abs(vY[a]) < Y_EPS && Math.abs(vY[b]) < Y_EPS){
+        if(!adj.has(a)) adj.set(a, []); if(!adj.has(b)) adj.set(b, []);
+        adj.get(a).push(b); adj.get(b).push(a); rimEdges++;
+      }else openElsewhere++;
+    });
+    if(openElsewhere) console.warn('[LAND-LOGIC] 床: GL以外の高さに開いた辺が' + openElsewhere + '本あります(床はGLの縁だけを穴にします)');
+    if(!rimEdges){ console.log('[LAND-LOGIC] 床: 穴の縁が無いため床は足しません'); return null; }
+    // 縁をつないで輪にする(縁の頂点が2本以上の縁につながる=2つの穴が角で接する時は、未使用の辺を順に選ぶ)
+    const used = new Set(), rings = [];
+    const ek = function(a, b){ return a < b ? a + '_' + b : b + '_' + a; };
+    adj.forEach(function(nbrs, start){
+      nbrs.forEach(function(first){
+        if(used.has(ek(start, first))) return;
+        const ring = [start]; let prev = start, cur = first; used.add(ek(start, first));
+        let guard = 0;
+        while(cur !== start && guard++ < 10000000){
+          ring.push(cur);
+          const cand = (adj.get(cur) || []).filter(function(n){ return !used.has(ek(cur, n)); });
+          if(!cand.length) break;
+          const nx = cand[0]; used.add(ek(cur, nx)); prev = cur; cur = nx;
+        }
+        if(cur === start && ring.length >= 3) rings.push(ring);
+        else console.warn('[LAND-LOGIC] 床: 閉じない縁の列(頂点' + ring.length + ')を無視しました');
+      });
+    });
+    if(!rings.length) return null;
+    // 外周(外接矩形) + 穴(縁の輪) → earcut
+    const flat = [minE, minN, maxE, minN, maxE, maxN, minE, maxN], holeStarts = [], ringV = [];
+    const refs = [null, null, null, null];                             // 床の頂点の元の座標(外周4角は新規)
+    rings.forEach(function(r){ holeStarts.push(flat.length / 2); r.forEach(function(v){ flat.push(vE[v], vN[v]); refs.push(v); }); });
+    let tris = earcut(flat, holeStarts, 2);
+    if(!tris.length) return null;
+    // T字の解消: earcutは一直線に並ぶ縁の頂点(壁の天端の途中の点)を捨てて、その上をまたぐ辺の三角形を作る。壁側にはその頂点があるので辺がつながらない
+    //   (同じ高さ・一直線上なので面としては同じだが、TINの辺がそろわない)。辺の途中に縁の頂点がある三角形だけ、重心を足して全周を扇に張り直す(床は水平なので重心も高さ0)。
+    {
+      const rimUniq = [], seenRef = new Set();
+      for(let i = 4; i < refs.length; i++){ if(!seenRef.has(refs[i])){ seenRef.add(refs[i]); rimUniq.push(i); } }
+      const TOL = 5e-5;                                              // 4桁(0.1mm)の半分。この距離以内なら辺の上とみなす
+      const fixed = [];
+      const onEdge = function(i, j){                                   // 辺 i→j の途中にある縁の頂点を i からの距離順に返す
+        const x0 = flat[i*2], y0 = flat[i*2+1], dx = flat[j*2] - x0, dy = flat[j*2+1] - y0, len = Math.sqrt(dx*dx + dy*dy), out = [];
+        if(len < 1e-9) return out;
+        const lx = Math.min(x0, flat[j*2]) - TOL, hx = Math.max(x0, flat[j*2]) + TOL, ly = Math.min(y0, flat[j*2+1]) - TOL, hy = Math.max(y0, flat[j*2+1]) + TOL;
+        for(let q = 0; q < rimUniq.length; q++){
+          const k = rimUniq[q], px = flat[k*2], py = flat[k*2+1];
+          if(px < lx || px > hx || py < ly || py > hy) continue;
+          if((px === x0 && py === y0) || (px === flat[j*2] && py === flat[j*2+1])) continue;
+          const t = ((px - x0)*dx + (py - y0)*dy) / (len*len);
+          if(t <= 1e-9 || t >= 1 - 1e-9) continue;
+          if(Math.abs(dx*(py - y0) - dy*(px - x0)) / len > TOL) continue;
+          out.push({ k: k, t: t });
+        }
+        out.sort(function(p, q){ return p.t - q.t; });
+        return out.map(function(o){ return o.k; });
+      };
+      let splitTris = 0;
+      for(let i = 0; i < tris.length; i += 3){
+        const a = tris[i], b = tris[i+1], c = tris[i+2];
+        const ab = onEdge(a, b), bc = onEdge(b, c), ca = onEdge(c, a);
+        if(!ab.length && !bc.length && !ca.length){ fixed.push(a, b, c); continue; }
+        const poly = [a].concat(ab, [b], bc, [c], ca);
+        const g = flat.length / 2; flat.push((flat[a*2] + flat[b*2] + flat[c*2]) / 3, (flat[a*2+1] + flat[b*2+1] + flat[c*2+1]) / 3); refs.push(null);
+        for(let p = 0; p < poly.length; p++) fixed.push(g, poly[p], poly[(p + 1) % poly.length]);
+        splitTris++;
+      }
+      if(splitTris) console.log('[LAND-LOGIC] 床: 縁の頂点が辺の途中にある三角形' + splitTris + '枚を張り直しました(T字の解消)');
+      tris = fixed;
+    }
+    // 面積の検算: 床の面積 = 外接矩形 − 穴の面積の合計(合わなければ警告だけ出す。出力は止めない)
+    const shoelace = function(pts){ let s = 0; for(let i = 0; i < pts.length; i += 2){ const j = (i + 2) % pts.length; s += pts[i]*pts[j+1] - pts[j]*pts[i+1]; } return Math.abs(s) / 2; };
+    let holeArea = 0; rings.forEach(function(r){ const pts = []; r.forEach(function(v){ pts.push(vE[v], vN[v]); }); holeArea += shoelace(pts); });
+    let triArea = 0;
+    for(let i = 0; i < tris.length; i += 3){ const a = tris[i]*2, b = tris[i+1]*2, c = tris[i+2]*2; triArea += Math.abs((flat[b]-flat[a])*(flat[c+1]-flat[a+1]) - (flat[c]-flat[a])*(flat[b+1]-flat[a+1])) / 2; }
+    const expect = (maxE - minE) * (maxN - minN) - holeArea;
+    if(Math.abs(triArea - expect) > Math.max(1e-6, expect * 1e-6)) console.warn('[LAND-LOGIC] 床: 面積が合いません 三角形の合計=' + triArea.toFixed(4) + ' 期待=' + expect.toFixed(4) + '(m²)。穴の縁が重なっている可能性があります');
+    // 出力メッシュ(x=E, y=0, z=-N)。縁の頂点は元の頂点の座標をそのまま使う
+    const n = flat.length / 2, outPos = new Float32Array(n * 3);
+    for(let i = 0; i < n; i++){
+      if(refs[i] === null){ outPos[i*3] = flat[i*2]; outPos[i*3+1] = 0; outPos[i*3+2] = -flat[i*2+1]; }
+      else { const s = vSrc[refs[i]] * 3; outPos[i*3] = positions[s]; outPos[i*3+1] = 0; outPos[i*3+2] = positions[s+2]; }
+    }
+    return { positions: outPos, indices: Uint32Array.from(tris), rings: rings.length, rimEdges: rimEdges, area: triArea,
+             bbox: { minE: minE, maxE: maxE, minN: minN, maxN: maxN } };
+  }
   async function buildAndDownloadLandXML(){
     const m = await _llBuildNorthUpMesh();
     if(!m) return false;
-    const r = _llMeshToLandXML(m.positions, m.indices, 'Voldia');
+    // r019(54回目): 床(GL=現状地盤の水平面)を足す。足せない時(穴の縁が無い等)は従来どおり
+    let fp = m.positions, fi = m.indices, floorInfo = null;
+    try{ floorInfo = _llAddGroundFloor(m.positions, m.indices); }catch(err){ console.warn('[LAND-LOGIC] 床の生成に失敗したため床なしで出力します:', err); floorInfo = null; }
+    if(floorInfo){
+      const base = m.positions.length / 3;
+      fp = new Float32Array(m.positions.length + floorInfo.positions.length); fp.set(m.positions, 0); fp.set(floorInfo.positions, m.positions.length);
+      fi = new Uint32Array(m.indices.length + floorInfo.indices.length); fi.set(m.indices, 0);
+      for(let i = 0; i < floorInfo.indices.length; i++) fi[m.indices.length + i] = floorInfo.indices[i] + base;
+      console.log('[LAND-LOGIC] 床: 穴' + floorInfo.rings + '個(縁の辺' + floorInfo.rimEdges + '本) / 三角形' + (floorInfo.indices.length/3) + ' / 面積' + floorInfo.area.toFixed(3) + 'm² / 範囲 東(E)=' + floorInfo.bbox.minE.toFixed(3) + '〜' + floorInfo.bbox.maxE.toFixed(3) + ' 北(N)=' + floorInfo.bbox.minN.toFixed(3) + '〜' + floorInfo.bbox.maxN.toFixed(3) + ' (高さ=0)');
+    }
+    const r = _llMeshToLandXML(fp, fi, 'Voldia');
     if(!r){
       console.warn('[LAND-LOGIC] 有効な三角形が残らなかったためLANDXMLを出力しません');
       if(typeof toast === 'function') toast('⚠ 有効な三角形がありません。LANDXMLを出力できませんでした', 4000);
@@ -531,7 +665,7 @@
     if(r.vertical > 0) console.warn('[LAND-LOGIC] 垂直に近い面が' + r.vertical + '枚あります(TINでは扱えない形)。重機側で読めない場合はこの面が原因の可能性があります');
     const fname = 'VoldiaXML_' + _llTs() + '.xml';
     _llDownload(new Blob([r.xml], {type:'application/xml'}), fname);
-    if(typeof toast === 'function') toast('🗺 LANDXMLを出力しました: ' + fname + '（頂点' + r.vertCount + '・三角形' + r.faceCount + '）', 5000);
+    if(typeof toast === 'function') toast('🗺 LANDXMLを出力しました: ' + fname + '（頂点' + r.vertCount + '・三角形' + r.faceCount + (floorInfo ? '・床あり' : '') + '）', 5000);
     return true;
   }
 
@@ -540,6 +674,7 @@
   window._buildAndDownloadLandLogicDXF = buildAndDownloadLandLogicDXF;   // 47回目: 3D_DXF出力ボタン(voldia_main.js)から呼ぶ
   window._buildAndDownloadLandXML = buildAndDownloadLandXML;   // r015: LANDXML出力ボタン(voldia_main.js)から呼ぶ
   window._llMeshToLandXML = _llMeshToLandXML;                  // 検証用
+  window._llAddGroundFloor = _llAddGroundFloor;                // 検証用(r019)
   window._llOrientUp = _llOrientUp;                            // 検証用
   window._llBuildGLHoleLids = buildGLHoleLids;   // 検証用
   console.log('[LAND-LOGIC] r017 読み込み完了 (Shift+Lで実行 / 起動時の版確認用ログ。不要になったら削除可)');
