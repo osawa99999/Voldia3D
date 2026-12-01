@@ -1,3 +1,4 @@
+// r163(54回目): 合体の全体チェック(_sceneDefects)に「法面の傾きが設計(45°等)から外れた面積」を欠陥として足した。合体した輪郭のオフセットが細い所・凹みで法面を小さな面に割り、3Dで面がRっぽい縞に見える(例: 破綻テスト_体積ずれ_同深さ3図形.vold 三角形143枚→57枚・体積500.37→510.94=合体なしの数値積分と一致)のを、合体を取りやめて防ぐ。角問題・床クラック・やばい系は結果不変(580ケース+問題Vold8件で確認)。
 // 52回目(マスター報告 Voldia_261127_0838.vold): 山留ハッチ(縞)が壁面より手前に浮いて見える不具合の根本修正。_buildYamadomeOverlayGeomData が辺の『外向き』を図形の重心方向で決めていたため、凹んだ山留(V字の切れ込み等)の辺で向きが逆になり、ハッチが壁の手前へ約10cmずれていた。符号付き面積から決めた本当の外向き法線に変更(接触区間の判定 _clipYamadomeOverlayToContact と同じ向きの決め方)。微勾配(noSlope)とは無関係。配置モードの同じ式も同時に修正(voldia_placement.js r160)。
 // 51回目(続き): 通常計算はオブジェクトの色を完全に無視して全部合成(グレーも掘削体として扱う)。3Dオブジェクトの色は全部薄めのグレー。
 // 51回目(マスター新規問題・Arecal担当の指摘で確定): _calcExistingStructureOverlapVolume の交差面積を abs() で全pathを正に足していたため、既存躯体がロの字(中庭=穴)の時に穴の面積まで重複体積に足され、差引後の体積が過小(例: 1948.05 → 正しくは1972.93=Excelと一致)だった。符号を保ったまま足す(_calcVolumeFallbackと同じ)ように修正。
@@ -1369,8 +1370,9 @@ function _mergeTouchingSameDepthFrustums(frustums){
 //   法線の向きは符号付き体積の符号でそろえる(向きが逆のメッシュでも同じ判定)。面積0に近い縮退(1e-7㎡未満)は数えない。
 function _cavityMeshDefects(res){
   const P = res && res.positions, lists = [res && res.cyanIndices, res && res.redIndices].filter(a => a && a.length);
-  const out = {fake:0, rev:0, fakeA:0, revA:0};
+  const out = {fake:0, rev:0, fakeA:0, revA:0, offA:0};
   if(!P || !lists.length) return out;
+  let _tgtNy = 0; try{ const sr = getSlopeRatio(); _tgtNy = sr / Math.sqrt(1 + sr*sr); }catch(e){ _tgtNy = 0; } // 設計の法面の法線のy成分(45°なら0.7071)
   let yMin = Infinity, yMax = -Infinity; for(let i=1;i<P.length;i+=3){ if(P[i] < yMin) yMin = P[i]; if(P[i] > yMax) yMax = P[i]; }
   const faces = []; let vol = 0;
   lists.forEach(I => { for(let t=0;t+2<I.length;t+=3){
@@ -1386,12 +1388,14 @@ function _cavityMeshDefects(res){
     const ny = f.ny * sgn;
     if(Math.abs(ny) > 0.99){ if(f.ym > yMin + 0.005 && f.ym < yMax - 0.005){ out.fake++; out.fakeA += f.A; } }
     else if(ny > 0.05){ out.rev++; out.revA += f.A; }
+    // 54回目(案): 法面のはずの面(|ny|が0.2〜0.99)で、設計の法面の傾きから外れた面積。合体した輪郭のオフセットが凹み・細い所で法面を小さな面に割ると増える(3Dで面がRっぽく縞に見える)
+    if(_tgtNy > 0.2 && Math.abs(ny) > 0.2 && Math.abs(ny) <= 0.99 && Math.abs(Math.abs(ny) - _tgtNy) > 0.004) out.offA += f.A;
   }
   return out;
 }
 // r128(47回目): 全体の3Dの欠陥点数(提案書P2)。非多様体の辺(3枚以上の面が1辺を共有=穴あきや重なり)・逆勾配・偽の床(同じ深さの時だけ)。メッシュが作れない時は大きな点数。
 function _sceneDefects(res, sameDepth){
-  const o = {nm:0, fake:0, rev:0, fakeA:0, revA:0, score:0};
+  const o = {nm:0, fake:0, rev:0, fakeA:0, revA:0, offA:0, score:0};
   if(!res || !res.positions){ o.score = 1e6; return o; }
   const lists = [res.cyanIndices, res.redIndices].filter(a => a && a.length), E = new Map();
   lists.forEach(I => { for(let t=0;t+2<I.length;t+=3){ const a=I[t], b=I[t+1], c=I[t+2];
@@ -1399,7 +1403,8 @@ function _sceneDefects(res, sameDepth){
   for(const c of E.values()) if(c > 2) o.nm++;
   const d = _cavityMeshDefects(res); o.rev = d.rev; o.revA = d.revA;
   if(sameDepth){ o.fake = d.fake; o.fakeA = d.fakeA; }
-  o.score = o.nm*1000 + (o.revA + o.fakeA)*10 + (o.rev + o.fake)*0.01;
+  o.offA = d.offA;
+  o.score = o.nm*1000 + (o.revA + o.fakeA)*10 + (o.rev + o.fake)*0.01 + o.offA*1; // 54回目(案): 法面の傾きが設計から外れた面積(㎡)も欠陥に数える
   return o;
 }
 function _openTopMeshVolumeMm3(res){
