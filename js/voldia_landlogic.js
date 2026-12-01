@@ -1,3 +1,4 @@
+// r020(54回目): LANDXML出力の「小さな三角形を捨てるしきい値」を1e-4→1e-8m²に(捨てた跡にTINの穴が空いていた)。LL_MIN_TRI_AREA_M2 の1か所。
 // r019(54回目): LANDXML出力に床(現状地盤GL=y0の水平面・外接矩形−掘削の穴)を追加(_llAddGroundFloor)。GLB・3D_DXFは無変更。前版=orig/voldia_landlogic_r018.js
 // r018(50回目・修正提案書v002 1A): 測点が0個でもGLB・3D_DXF・LANDXMLを出せるように。原点=仮原点=オブジェクトの左上角(_llResolveOrigin が virtual:true を返し、_oxM/_ozM=0)。出力の中身(三角形・頂点の形)は変えない。前版=orig/voldia_landlogic_r017.js
 // ════════════════════════════════════════════════════════════
@@ -442,9 +443,11 @@
   // 座標: Land Logicの北上げ済みメッシュ(x=東E, y=高さ, z=-北N)から N=-z, E=x, 標高=y。原点=選んだ測点(0,0)・GL=0。
   // 三角形の向き: 平面(E,N)を真上から見て反時計回り(=上向きの面)にそろえる。この変換は回転+移動のみ(行列式+1)なので
   //   元の向きは保たれるが、ソースの巻き方向に依存しないよう三角形ごとに明示的に正規化する(TINの規約)。
+  // r020(54回目): LANDXMLで捨てる三角形の面積のしきい値(m²)。「4桁に丸めて潰れた=ほぼ面積0」だけを捨て、小さくても正常な三角形は残す(捨てるとTINに穴が空く)。_llMeshToLandXMLと_llAddGroundFloorの両方がこの1か所を読む
+  const LL_MIN_TRI_AREA_M2 = 1e-8;
   function _llFix4(v){ const s = v.toFixed(4); return (s === '-0.0000') ? '0.0000' : s; }
   function _llMeshToLandXML(positions, indices, surfaceName){
-    const EPS_AREA = 1e-4;                       // csv_to_landxmlと同じ(m²)
+    const EPS_AREA = LL_MIN_TRI_AREA_M2;         // r020(54回目): 1e-4→1e-8。旧1e-4m²(=1cm²)だと、壁と壁の継ぎ目などにできた1cm²未満の小さな三角形(縮退ではない正常な面)まで捨てて、TINに小さな穴(辺3本の開口)が空いていた(破綻テストで再現)
     const vmap = new Map(), verts = [];          // verts: {n,e,z,sn,se,sz}
     const idOf = function(vi){
       const E = Number(_llFix4(positions[vi*3])), Z = Number(_llFix4(positions[vi*3+1])), N = Number(_llFix4(-positions[vi*3+2]));
@@ -546,7 +549,7 @@
       if(a === b || b === c || c === a) continue;
       const e1x = vE[b]-vE[a], e1y = vN[b]-vN[a], e1z = vY[b]-vY[a], e2x = vE[c]-vE[a], e2y = vN[c]-vN[a], e2z = vY[c]-vY[a];
       const cx = e1y*e2z - e1z*e2y, cy = e1z*e2x - e1x*e2z, cz = e1x*e2y - e1y*e2x;
-      if(Math.sqrt(cx*cx + cy*cy + cz*cz) / 2 < 1e-4) continue;    // _llMeshToLandXMLが捨てる三角形は数えない(出力に残る面だけで縁を決める)
+      if(Math.sqrt(cx*cx + cy*cy + cz*cz) / 2 < LL_MIN_TRI_AREA_M2) continue;    // _llMeshToLandXMLが捨てる三角形は数えない(出力に残る面だけで縁を決める)
       const fk = [a, b, c].sort(function(p, q){ return p - q; }).join('-');
       if(faceSet.has(fk)) continue; faceSet.add(fk);
       [a, b, c].forEach(function(v){ if(vE[v] < minE) minE = vE[v]; if(vE[v] > maxE) maxE = vE[v]; if(vN[v] < minN) minN = vN[v]; if(vN[v] > maxN) maxN = vN[v]; });
