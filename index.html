@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0190(56回目・A3仮): 2D作図面(draw-cv)を画面サイズcanvasにしてベクターで描き直す方式に変更(拡大時のにじみ解消)。変更は js/voldia_main.js・js/voldia_export.js。このHTMLは版表示のみ更新(v0189→v0190)。戻す先=Voldia_仮FIX_A3導入前_v0189。 -->
 <!-- v0189(56回目): F1「簡単な説明」の画像をWebPに入れ替え。HELPGUIDE_CFG の EXT を '.webp' に(コメント解除)・PAGES を {A:10, B:12, C:8} に。画像の中身は触らない。js/voldia_helpguide.js は無変更。アプリ内左上のバージョン表示を v0188→v0189 に更新。 -->
 <!-- v0188(55回目): js/voldia3d.js r164。合体した輪郭の法面が平面にならない(縞=扇)形は、個別に戻さず赤にして計算を中止する(「矩形などに分けて描きなおしてください」)。r163の後付け(傾きの外れで合体を取りやめる採点)は外した。HTMLの中身はバージョン表示のみ。アプリ内左上のバージョン表示を v0187→v0188 に更新。 -->
 <!-- v0187(53回目): 配置モードHTMLを v0103 に(js/voldia_export.js の iframe.src。ビューアのひな形 r4=書き出しビューアの最下部に規約への注意書き。配置HTMLの ?v=r4)。本体HTMLの中身はv0186と同じ(読み込み直し用に版だけ上げた)。アプリ内左上の版表示を v0187 に更新。 -->
@@ -594,7 +595,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0189</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0190</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>

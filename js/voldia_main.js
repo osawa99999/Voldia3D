@@ -1,3 +1,4 @@
+// 56回目(A3・仮): 2D作図面(draw-cv)を「固定解像度ラスタをCSSで拡大」から「画面サイズcanvasにベクターで毎回描き直す」方式へ変更(拡大した時の境界のにじみ=幅が拡大率と同じ、を解消)。sizeDrawCv()・ResizeObserver・redraw冒頭のsetTransform。作図エリア40%余白(DRAW_MARGIN_RATIO/_dcOffX)は廃止(画面全体に作図可)。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP。
 // 53回目(議題E): ロック付きPDFを完全ブロックに変更(_pdfLockInfo/_showLockedPdfBlock。loadPDFで、状態を変える前に判定)。
 // 53回目(議題D): PDF描画の極細線の最低線幅 PDF_MIN_LINE_PT=0.6pt(確定。Arecalのminproxy 0.8ptと、無しの間で好みを聞いて決定。renderPage内のstroke差し替え)。テスト用スライダーは撤去済み。
 // 53回目(議題C): PDFの入れ替え読込。オブジェクトが1つも無ければ、読込済みでも別のPDFを初回と同じ流れ(起動ダイアログ)で読める。_pdfLoadGate/_hasAnyObject/_resetForNewPdf/_suReloadPrev。全消去は山留・測点だけ残る時も効く。
@@ -454,6 +455,25 @@ const _lzc=LowZoomCache.create({
 const drawCv  =document.getElementById('draw-cv');
 const drawCtx =drawCv.getContext('2d');
 const cvWrap  =document.getElementById('cv-wrap');
+// 56回目(A3): draw-cv は「画面(cv-wrap)と同じ大きさ」のcanvasにして、redraw()のたびにズーム・移動を反映して描き直す(ベクター描画のまま)。
+//  以前は用紙の1.8倍の固定ラスタ(約8572x6062px)をCSSのscale()で拡大していたため、拡大するほど境界がにじんだ(にじみ幅=拡大率)。
+//  高解像度ディスプレイ向けにdevicePixelRatio(上限2)ぶんだけcanvasの実画素を増やす。論理座標(用紙空間)は一切変わらない。
+const _DV={dpr:1};
+function sizeDrawCv(){
+  const r=cvWrap.getBoundingClientRect();
+  const w=Math.max(1,Math.ceil(r.width)), h=Math.max(1,Math.ceil(r.height));
+  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const pw=Math.round(w*dpr), ph=Math.round(h*dpr);
+  if(drawCv.width!==pw) drawCv.width=pw;
+  if(drawCv.height!==ph) drawCv.height=ph;
+  drawCv.style.position='absolute';
+  drawCv.style.left='0px'; drawCv.style.top='0px';
+  drawCv.style.width=w+'px'; drawCv.style.height=h+'px';
+  drawCv.style.transform='none'; drawCv.style.transformOrigin='0 0';
+  _DV.dpr=dpr;
+}
+sizeDrawCv();
+try{ new ResizeObserver(()=>{ sizeDrawCv(); try{redraw();}catch(_e){} }).observe(cvWrap); }catch(_e){} // 画面サイズ・パネル開閉・ブラウザのズームで大きさが変わったら作り直して描き直す
 
 // トースト
 let tTimer=null;
@@ -2174,23 +2194,8 @@ async function renderPage(o){
     // pdfCv はPDFサイズのまま
     pdfCv.width=pdfW;pdfCv.height=pdfH;
     pdfCv.style.width=pdfW+'px';pdfCv.style.height=pdfH+'px';
-    // drawCvはPDFより一回り大きくする。用紙の上下左右にDRAW_MARGIN_RATIO分の
-    // 余白を持たせ、そのぶんdrawCvだけ左上にずらして配置する。paper空間の原点
-    // (0,0)はdrawCvのラスタ上では(dcOffX,dcOffY)になるため、実際の描画は
-    // redraw()側でこのオフセット分だけctxを平行移動してから行う(drawCtx.setTransform)。
-    const DRAW_MARGIN_RATIO = 0.4; // 用紙の縦横それぞれ40%ぶんを外側の作図可能領域にする
-    const dcOffX = Math.round(pdfW * DRAW_MARGIN_RATIO);
-    const dcOffY = Math.round(pdfH * DRAW_MARGIN_RATIO);
-    window._dcOffX = dcOffX; window._dcOffY = dcOffY;
-    drawCv.width = pdfW + dcOffX * 2; drawCv.height = pdfH + dcOffY * 2;
-    drawCv.style.width = drawCv.width + 'px'; drawCv.style.height = drawCv.height + 'px';
-    drawCv.style.position = 'absolute';
-    drawCv.style.left = (-dcOffX) + 'px';
-    drawCv.style.top = (-dcOffY) + 'px';
-    // ★地雷: scale()は各要素自身のtransform-originを中心に働く。pdfCvと違う
-    // 静的位置に置くdrawCvは、transform-originも用紙左上と同じ実座標
-    // (dcOffX,dcOffY)に明示的に合わせないと、zoom=1以外で必ずズレる。
-    drawCv.style.transformOrigin = dcOffX + 'px ' + dcOffY + 'px';
+    // 56回目(A3): drawCvは画面サイズのcanvas(sizeDrawCv)。用紙より大きい固定ラスタ+40%余白は廃止。
+    sizeDrawCv();
     // 53回目(議題D): 描画の間だけ stroke() を差し替えて、極細線の最低線幅(PDF_MIN_LINE_PT)を保証する(Arecalのproxyと同じ考え方)。
     //  描画が失敗しても必ず元に戻す(try/finally)。戻さないと、その後の方眼紙などの線まで太くなってしまう。
     const _origStroke=pdfCtx.__proto__.stroke;
@@ -2268,7 +2273,7 @@ function applyTrans(){
     const cx=pdfW/2,cy=pdfH/2;
     t=`translate(${ox}px,${oy}px) scale(${zoom}) translate(${cx}px,${cy}px) rotate(${rotAngle}deg) translate(${-cx}px,${-cy}px)`;
   }
-  pdfCv.style.transform=t;drawCv.style.transform=t;
+  pdfCv.style.transform=t; // 56回目(A3): drawCvはCSS変換せず、redraw()が同じ変換でベクターを描き直す
   redraw();
   try{_lzc.update(zoom);}catch(_e){} // 53回目: ズームに応じて縮小キャッシュへ切替
 }
@@ -3543,19 +3548,8 @@ function startGridPaperMode(){
   pdfCv.width  = W; pdfCv.height  = H;
   pdfCv.style.width  = W + 'px'; pdfCv.style.height  = H + 'px';
 
-  // drawCvはPDFモードと同じ理由で用紙より一回り大きくする(renderPage()参照)
-  const DRAW_MARGIN_RATIO = 0.4;
-  const dcOffX = Math.round(W * DRAW_MARGIN_RATIO);
-  const dcOffY = Math.round(H * DRAW_MARGIN_RATIO);
-  window._dcOffX = dcOffX; window._dcOffY = dcOffY;
-  drawCv.width = W + dcOffX * 2; drawCv.height = H + dcOffY * 2;
-  drawCv.style.width = drawCv.width + 'px'; drawCv.style.height = drawCv.height + 'px';
-  drawCv.style.position = 'absolute';
-  drawCv.style.left = (-dcOffX) + 'px';
-  drawCv.style.top = (-dcOffY) + 'px';
-  // r059-fix: PDFモード側と同じ理由(renderPage()のコメント参照)でtransform-origin
-  // をズラす。これが無いとzoom=1以外でpdfCvとdrawCvがズレる。
-  drawCv.style.transformOrigin = dcOffX + 'px ' + dcOffY + 'px';
+  // 56回目(A3): drawCvは画面サイズのcanvas(sizeDrawCv)。renderPage()と同じ。
+  sizeDrawCv();
 
   pdfW = W; pdfH = H;
   fitScreen(); // ← これでtransformのzoom/oxが設定される
@@ -4327,7 +4321,7 @@ async function bakeRotation(angle){
   tmpCtx.drawImage(pdfCv,0,0);
   // 新サイズにリサイズ
   pdfW=newW;pdfH=newH;
-  [pdfCv,drawCv].forEach(cv=>{
+  [pdfCv].forEach(cv=>{ // 56回目(A3): drawCvは画面サイズ固定なのでここでは触らない
     cv.width=newW;cv.height=newH;
     cv.style.width=newW+'px';cv.style.height=newH+'px';
   });
@@ -4360,16 +4354,17 @@ function redraw(mx,my){
   // 51回目(マスター指摘): 測点を設置→ノースアローの向きを設定→測点を消す、の後も北の向き・原点測点が残り、測点が無いのに出力(GLB/3D_DXF/LANDXML)へ反映されていた。
   //   測点が0個になったら、ノースアロー(向き)と原点測点を初期状態に戻す。測点の削除は右クリック・元に戻す・全消去・Vold読込など経路が多いので、表示を決めるここ(redraw)で一括して見る。
   if(surveyPts.length===0 && (northAngleDeg!==0 || originSurveyIdx!==null)){ northAngleDeg=0; originSurveyIdx=null; updateNorthArrowUI(); }
-  // r059(作図エリア拡張): drawCvは用紙よりdcOffX/dcOffYぶん大きい。まず
-  // identity(平行移動なし)に戻してからラスタ全体をclearRectする(前回の
-  // setTransformが残ったままclearRectすると余白部分が消え残るため要注意)。
+  // 56回目(A3): drawCvは画面サイズのcanvas。まずidentityに戻して全面clearRect(前回のsetTransformが残ったままだと消え残る)。
+  //  その後 pdfCv のCSS変換(applyTrans)と同じ変換(translate(ox,oy) scale(zoom) [+回転])をctxに掛ける。
+  //  以降のsave/restoreはこの変換が基準なので、個々の描画コードは用紙空間の座標(lx,ly)をそのまま使える(線幅・文字は従来どおり/zoom)。
+  const _dpr=_DV.dpr||1;
   drawCtx.setTransform(1, 0, 0, 1, 0, 0);
   drawCtx.clearRect(0,0,drawCv.width,drawCv.height);
-  // paper空間の座標(lx,ly)をそのままdrawCvのラスタ座標として使えるよう、
-  // ここで改めてオフセット平行移動しておく(以降このredraw内のsave/restoreは
-  // 全てこの平行移動を基準に積み重なるので、個々の描画コードはlx,lyを
-  // そのまま使えばよい)。
-  drawCtx.setTransform(1, 0, 0, 1, window._dcOffX||0, window._dcOffY||0);
+  drawCtx.setTransform(_dpr*zoom, 0, 0, _dpr*zoom, _dpr*ox, _dpr*oy);
+  if(rotAngle!==0){
+    const _rcx=pdfW/2,_rcy=pdfH/2;
+    drawCtx.translate(_rcx,_rcy); drawCtx.rotate(rotAngle*Math.PI/180); drawCtx.translate(-_rcx,-_rcy);
+  }
   const _selOutlineList=[];
   shapes.forEach((sh,idx)=>{
     if(sh.enabled===false)return;

@@ -1,3 +1,4 @@
+// 56回目(A3・仮): Vold読込後のdrawCv設定を sizeDrawCv() に置き換え(40%余白の再現コードを撤去)。
 // 56回目(r163): 配置HTMLのiframe参照を v0105 に(単独で開いた時のヘルプ画像をWebPに)。
 // 54回目(r162): 配置HTMLのiframe参照を v0104 に(足場の編集の段数対応)。
 // r161(53回目): 配置モードのiframe参照を voldia_placement_v0103.html に変更(ビューアのひな形 r4)。
@@ -114,22 +115,8 @@ function loadBackgroundImageDataURL(dataURL){
       pdfW=pdfCv.width; pdfH=pdfCv.height;
       pdfCv.style.width=pdfW+'px'; pdfCv.style.height=pdfH+'px';
       try{ _lzc.rebuild(); }catch(_e){} // 53回目(議題A): Vold読込で背景を描いた後に縮小キャッシュを作り直す
-      // r065: drawCv(図形描画オーバーレイ)のサイズをpdfCvにピッタリ合わせるだけの
-      // 修正(r022)では、PDF読込・方眼紙モード開始時に設定される「用紙外周への
-      // DRAW_MARGIN_RATIO(40%)ぶんの余白」が再現されず、Vold読込後だけ作図エリア外に
-      // 図形を置けない不具合の原因になっていた(マスター報告、山留や配置モードの
-      // 修正とは無関係の別バグと判明)。PDF読込・方眼紙モードと全く同じ計算式で
-      // dcOffX/dcOffY・drawCvサイズ・位置・transformOriginを再現する。
-      const DRAW_MARGIN_RATIO = 0.4;
-      const dcOffX = Math.round(pdfW * DRAW_MARGIN_RATIO);
-      const dcOffY = Math.round(pdfH * DRAW_MARGIN_RATIO);
-      window._dcOffX = dcOffX; window._dcOffY = dcOffY;
-      drawCv.width = pdfW + dcOffX * 2; drawCv.height = pdfH + dcOffY * 2;
-      drawCv.style.width = drawCv.width + 'px'; drawCv.style.height = drawCv.height + 'px';
-      drawCv.style.position = 'absolute';
-      drawCv.style.left = (-dcOffX) + 'px';
-      drawCv.style.top = (-dcOffY) + 'px';
-      drawCv.style.transformOrigin = dcOffX + 'px ' + dcOffY + 'px';
+      // 56回目(A3): drawCvは画面サイズのcanvasになったので、用紙サイズ+40%余白の再現は不要(sizeDrawCv=voldia_main.js)。
+      if(typeof sizeDrawCv==='function') sizeDrawCv();
       resolve(true);
     };
     img.onerror=()=>resolve(false);
