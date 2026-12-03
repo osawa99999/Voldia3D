@@ -1,3 +1,4 @@
+// r164(55回目): 合体した輪郭の3Dに「扇」(法面が設計の傾きから0.03以上外れ、辺でつながった隣の三角形とも法線が合わない・最大辺500mm以上の三角形=円錐状の縞)が出る形は、個別に戻さず、runCalcの事前判定(_mergeFanRejectGroups)で図形を赤にして中止する(「矩形などに分けて描きなおしてください」)。マスター方針: 無理に作って形・体積を間違えるくらいなら弾く。0.03(≒1.7°)未満は頂点量子化(10mm)のノイズで、見た目にも体積にも影響しないので弾かない。最大辺500mm未満はバケット幅より小さい形として弾かない(鋭角カットのMIN_MM=500と同じ考え方)。扇の判定は _cavityFanDefects(合体した輪郭1個を3D化した結果にだけ使う。ブール演算で切られた面は誤検出するので全体には使わない)。これに伴い、r163の「法面の傾きの外れ(offA)で合体を取りやめる」後付けの採点は外した(adjacent/nested 160シーンは結果不変・乱数198シーンで体積差0.2%以内)。根拠: 乱数の合体図形213個で、扇の外れが0.03以上の23個だけが縞(外れ0.1以上は体積が最大-55%・中央値-1.4%)・0.03未満の53個は無害。個別の図形2032個で扇が出たのは1個だけ(扇は合体輪郭だけの問題)。角問題・やばい系・床クラック・同深さ4図形・重なる2図形は結果不変。同深さ3図形(縞の出るVold)は赤で中止になる。
 // r163(54回目): 合体の全体チェック(_sceneDefects)に「法面の傾きが設計(45°等)から外れた面積」を欠陥として足した。合体した輪郭のオフセットが細い所・凹みで法面を小さな面に割り、3Dで面がRっぽい縞に見える(例: 破綻テスト_体積ずれ_同深さ3図形.vold 三角形143枚→57枚・体積500.37→510.94=合体なしの数値積分と一致)のを、合体を取りやめて防ぐ。角問題・床クラック・やばい系は結果不変(580ケース+問題Vold8件で確認)。
 // 52回目(マスター報告 Voldia_261127_0838.vold): 山留ハッチ(縞)が壁面より手前に浮いて見える不具合の根本修正。_buildYamadomeOverlayGeomData が辺の『外向き』を図形の重心方向で決めていたため、凹んだ山留(V字の切れ込み等)の辺で向きが逆になり、ハッチが壁の手前へ約10cmずれていた。符号付き面積から決めた本当の外向き法線に変更(接触区間の判定 _clipYamadomeOverlayToContact と同じ向きの決め方)。微勾配(noSlope)とは無関係。配置モードの同じ式も同時に修正(voldia_placement.js r160)。
 // 51回目(続き): 通常計算はオブジェクトの色を完全に無視して全部合成(グレーも掘削体として扱う)。3Dオブジェクトの色は全部薄めのグレー。
@@ -1393,6 +1394,43 @@ function _cavityMeshDefects(res){
   }
   return out;
 }
+// 55回目(r164): 『扇』=法面のはずなのに設計の傾き(法線y)から外れ、辺でつながった隣の三角形とも法線が合わない三角形(円錐状=縞)。
+//   隣と法線が同じ(0.02以内)ならベベル(鋭角のマイター制限の切り落とし)のような平面の小面=正しい形なので数えない。
+//   水平方向の最大辺が _FAN_BUCKET_MM(ミニユンボのバケット幅≒鋭角カットの MIN_MM=500)未満の扇は、バケットより小さい形=実務上無視できるので数えない。
+const _FAN_BUCKET_MM = 500;
+const _FAN_DEV_NY = 0.03; // 55回目: 設計の傾き(法線y)からの外れ。0.03≒1.7°。これ未満は頂点量子化(10mm)のノイズで、見た目にも体積にも影響しない(乱数213件の実測)
+function _cavityFanDefects(res){
+  const out = {fanA:0, fanBadA:0, fanN:0, fanBadN:0, fanExtMm:0};
+  const P = res && res.positions, lists = [res && res.cyanIndices, res && res.redIndices].filter(a => a && a.length);
+  if(!P || !lists.length) return out;
+  let tgt = 0; try{ const sr = getSlopeRatio(); tgt = sr / Math.sqrt(1 + sr*sr); }catch(e){ return out; }
+  if(!(tgt > 0.2)) return out;
+  let yMax = -Infinity; for(let i=1;i<P.length;i+=3) if(P[i] > yMax) yMax = P[i];
+  const tri = []; let vol = 0;
+  lists.forEach(I => { for(let t=0;t+2<I.length;t+=3){
+    const a=I[t]*3, b=I[t+1]*3, c=I[t+2]*3;
+    const ux=P[b]-P[a], uy=P[b+1]-P[a+1], uz=P[b+2]-P[a+2], vx=P[c]-P[a], vy=P[c+1]-P[a+1], vz=P[c+2]-P[a+2];
+    const nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx, L=Math.sqrt(nx*nx+ny*ny+nz*nz);
+    if(L < 1e-12) continue;
+    vol += (P[a]*nx + (P[a+1]-yMax)*ny + P[a+2]*nz) / 6;
+    tri.push({v:[I[t],I[t+1],I[t+2]], n:[nx/L,ny/L,nz/L], A:L/2, k:[a,b,c]});
+  }});
+  const sg = vol < 0 ? -1 : 1; tri.forEach(q => { q.n = q.n.map(x => x*sg); });
+  const E = new Map();
+  tri.forEach((q,i) => { for(let e=0;e<3;e++){ const a=q.v[e], b=q.v[(e+1)%3]; const key = a<b ? a+'_'+b : b+'_'+a; if(!E.has(key)) E.set(key, []); E.get(key).push(i); } });
+  tri.forEach((q,i) => {
+    const ny = Math.abs(q.n[1]);
+    if(ny <= 0.2 || ny > 0.99 || Math.abs(ny - tgt) <= 0.004) return;
+    let pair = false;
+    for(let e=0;e<3 && !pair;e++){ const a=q.v[e], b=q.v[(e+1)%3]; const key = a<b ? a+'_'+b : b+'_'+a;
+      for(const j of E.get(key)){ if(j===i) continue; const o = tri[j].n; if(Math.abs(o[0]-q.n[0]) + Math.abs(o[1]-q.n[1]) + Math.abs(o[2]-q.n[2]) < 0.02){ pair = true; break; } } }
+    if(pair) return;
+    let ext = 0; for(let e=0;e<3;e++){ const x=q.k[e], y=q.k[(e+1)%3]; ext = Math.max(ext, Math.hypot(P[x]-P[y], P[x+2]-P[y+2]) * 1000); }
+    out.fanA += q.A; out.fanN++; if(ext > out.fanExtMm) out.fanExtMm = ext;
+    if(ext >= _FAN_BUCKET_MM && Math.abs(ny - tgt) >= _FAN_DEV_NY){ out.fanBadA += q.A; out.fanBadN++; }
+  });
+  return out;
+}
 // r128(47回目): 全体の3Dの欠陥点数(提案書P2)。非多様体の辺(3枚以上の面が1辺を共有=穴あきや重なり)・逆勾配・偽の床(同じ深さの時だけ)。メッシュが作れない時は大きな点数。
 function _sceneDefects(res, sameDepth){
   const o = {nm:0, fake:0, rev:0, fakeA:0, revA:0, offA:0, score:0};
@@ -1404,7 +1442,7 @@ function _sceneDefects(res, sameDepth){
   const d = _cavityMeshDefects(res); o.rev = d.rev; o.revA = d.revA;
   if(sameDepth){ o.fake = d.fake; o.fakeA = d.fakeA; }
   o.offA = d.offA;
-  o.score = o.nm*1000 + (o.revA + o.fakeA)*10 + (o.rev + o.fake)*0.01 + o.offA*1; // 54回目(案): 法面の傾きが設計から外れた面積(㎡)も欠陥に数える
+  o.score = o.nm*1000 + (o.revA + o.fakeA)*10 + (o.rev + o.fake)*0.01 + 0; // r164: offAは採点から外した(扇の赤判定が代わりを果たす)。offA自体は計測用に残す // 54回目(案): 法面の傾きが設計から外れた面積(㎡)も欠陥に数える
   return o;
 }
 function _openTopMeshVolumeMm3(res){
@@ -1432,6 +1470,21 @@ function _mergeCtxSig(isDoboku){
 function _mergeShapeSig(f, withHoles){
   const q = pts => pts.map(p => [Math.round(p.x*100), Math.round(p.y*100)]);
   return [q(f.ptsMm), f.D, f.tl||0, f.OD||0, f.noSlope?1:0, f.taperMm||0, f.color==='purple'?1:0, withHoles ? (f.holesMm||[]).map(q) : 0];
+}
+// 55回目(r164): 合体した輪郭が『扇』(法面が平面にならない縞)になる図形の組を探す。runCalcの事前判定が使い、該当する図形は赤にして中止する。
+//  戻り値=扇になる合体ごとの元図形(frustum)の配列。合体の検証(キャッシュ付き)を先に回すので、続く3D・体積の計算は同じ結果を共有する。
+async function _mergeFanRejectGroups(frustums, offsetXmm, offsetYmm, isDoboku){
+  await _mergeSameDepthFrustumsValidated(frustums, offsetXmm, offsetYmm, isDoboku);
+  const bad = window._mergeFanBadKeys; const groups = [];
+  if(!bad || !bad.size) return groups;
+  const merged = _mergeTouchingSameDepthFrustums(frustums);
+  if(merged === frustums) return groups;
+  for(const f of merged){
+    if(!f._mergedFrom) continue;
+    const key = JSON.stringify([_mergeShapeSig(f, false), offsetXmm||0, offsetYmm||0, _mergeCtxSig(isDoboku)]);
+    if(bad.has(key)) groups.push(f._members);
+  }
+  return groups;
 }
 async function _mergeSameDepthFrustumsValidated(frustums, offsetXmm, offsetYmm, isDoboku){
   const merged = _mergeTouchingSameDepthFrustums(frustums);
@@ -1462,6 +1515,15 @@ async function _mergeSameDepthFrustumsValidated(frustums, offsetXmm, offsetYmm, 
               if(dfx.fake > 0 || dfx.rev > 0){
                 ok = false;
                 console.warn(`[MERGE-SAME-DEPTH] 合体した輪郭の3Dに 偽の床${dfx.fake}枚(${dfx.fakeA.toFixed(3)}㎡)・逆勾配${dfx.rev}枚(${dfx.revA.toFixed(3)}㎡) があるため、この合体は取りやめて個別のまま処理します`);
+              }
+              // 55回目(r164): 法面が設計の傾きの平面にならない『扇』(円錐状=縞)があれば取りやめる(体積・偽の床・逆勾配に出ない欠陥)
+              if(ok && window._fanCheck !== false){
+                const fd = _cavityFanDefects(res);
+                if(fd.fanBadN > 0){
+                  ok = false;
+                  window._mergeFanBadKeys = window._mergeFanBadKeys || new Set(); window._mergeFanBadKeys.add(key);
+                  console.warn(`[MERGE-SAME-DEPTH] 合体した輪郭の3Dに法面が平面にならない扇${fd.fanBadN}枚(${fd.fanBadA.toFixed(3)}㎡・最大辺${fd.fanExtMm.toFixed(0)}mm)があります。この形は赤で中止の対象です(runCalcの事前判定)`);
+                }
               }
             }
           }
@@ -3922,6 +3984,35 @@ async function runCalc(mode){
         `法面が安定して作れない形状がある場合、この計算モードでは計算出来ません\n\n`
         + `対象：${names2.slice(0,5).join('、')}${names2.length>5?` 他${names2.length-5}件`:''}\n\n`
         + `計算出来ない図形は赤色にしたので、分割して描きなおしてください`
+      );
+      btn.disabled=false; btn.textContent=mode==='doboku'?'⚡ 土量計算':'⚡ 通常計算';
+      closeCalcModal();
+      return;
+    }
+  }
+  // 55回目(r164): 合体した輪郭の法面が平面にならない(扇=縞)形は、個別に戻さず赤にして中止する(マスター方針: 無理に作って形を間違えるくらいなら弾く)。
+  //  使用者には、図形を矩形などに分けて描きなおしてもらう。
+  {
+    let fanGroups = [];
+    try{
+      const ex = fs.filter(f => f.color !== 'gray');
+      const seen = new Set();
+      for(const iso of [true, mode==='doboku']){
+        if(seen.has(iso)) continue; seen.add(iso);
+        fanGroups = fanGroups.concat(await _mergeFanRejectGroups(ex, _yamadomeOffsetX, _yamadomeOffsetY, iso));
+      }
+    }catch(err){ console.warn('[FAN-CHECK] 事前判定に失敗(続行):', err); }
+    if(fanGroups.length){
+      const badIdx3 = new Set(); fanGroups.forEach(g => g.forEach(f => { if(f.srcIdx != null) badIdx3.add(f.srcIdx); }));
+      badIdx3.forEach(i => { if(shapes[i]) shapes[i]._voldiaGeoError = true; });
+      fs = fs.filter(f => !badIdx3.has(f.srcIdx));
+      updSidebar(); redraw();
+      const names3 = [...badIdx3].map(i => (shapes[i] && shapes[i].name) || '(無名)');
+      console.warn('[FAN-SHAPE] 法面が平面にならない合体形状を弾きました: ' + names3.join(','));
+      await customAlert(
+        `隣り合う図形の組み合わせで、法面が平面にならない形になるため、計算出来ません\n\n`
+        + `対象：${names3.slice(0,5).join('、')}${names3.length>5?` 他${names3.length-5}件`:''}\n\n`
+        + `該当の図形は赤色にしたので、矩形などに分けて描きなおしてください`
       );
       btn.disabled=false; btn.textContent=mode==='doboku'?'⚡ 土量計算':'⚡ 通常計算';
       closeCalcModal();
