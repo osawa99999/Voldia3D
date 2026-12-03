@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0189(56回目): F1「簡単な説明」の画像をWebPに入れ替え。HELPGUIDE_CFG の EXT を '.webp' に(コメント解除)・PAGES を {A:10, B:12, C:8} に。画像の中身は触らない。js/voldia_helpguide.js は無変更。アプリ内左上のバージョン表示を v0188→v0189 に更新。 -->
 <!-- v0188(55回目): js/voldia3d.js r164。合体した輪郭の法面が平面にならない(縞=扇)形は、個別に戻さず赤にして計算を中止する(「矩形などに分けて描きなおしてください」)。r163の後付け(傾きの外れで合体を取りやめる採点)は外した。HTMLの中身はバージョン表示のみ。アプリ内左上のバージョン表示を v0187→v0188 に更新。 -->
 <!-- v0187(53回目): 配置モードHTMLを v0103 に(js/voldia_export.js の iframe.src。ビューアのひな形 r4=書き出しビューアの最下部に規約への注意書き。配置HTMLの ?v=r4)。本体HTMLの中身はv0186と同じ(読み込み直し用に版だけ上げた)。アプリ内左上の版表示を v0187 に更新。 -->
 <!-- v0186(53回目): 規約の修正2点=①5条に「当社の役員・従業員(本ツールの制作者を含む)にも免責・責任制限を同様に適用」を追加 ②冒頭の「修正・サポートも一切行いません」を6条に合わせて「行う義務も負いません」に。あわせてビューアHTMLに規約への注意書きを追加(data/voldia_viewer_template.js r4・js/voldia_placement.js)。アプリ内左上の版表示を v0186 に更新。 -->
@@ -593,7 +594,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0188</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0189</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
@@ -1637,12 +1638,12 @@ In addition, if you combine or link compiled forms of this Software with softwar
 </script>
 
 <!-- v0147(45回目): 「簡単な説明（F1）」ヘルプガイド(Arecal側Claude姉さん作の HelpGuide v02 を取り込み)。F1・起動画面の左下のボタンで開く。
-     画像は モード別フォルダ Explan_A/(Voldia)・Explan_B/(3Dイメージ)・Explan_C/(配置モード)に Explan_1.png, Explan_2.png … (連番・欠番なし)。※Arecalと衝突する時は PREFIX を変える。
+     画像は モード別フォルダ Explan_A/(Voldia)・Explan_B/(3Dイメージ)・Explan_C/(配置モード)に Explan_1.webp, Explan_2.webp … (連番・欠番なし。v0189でPNG→WebP)。※Arecalと衝突する時は PREFIX を変える。
      配置モード(iframe)の「簡単な説明（F1）」ボタン・F1も、postMessage('voldia-helpguide-toggle')でここのガイドを開閉する。 -->
 <script>
 window.HELPGUIDE_CFG = {
-  PAGES: { 'Explan_A/': 0, 'Explan_B/': 0, 'Explan_C/': 0 },   // v0149: 各フォルダの総ページ数。0=不明(探査・1枚目が見つかり次第表示)。画像が完成したら枚数を入れると探査が無くなり速い
-  // EXT: '.webp',                           // 画像をWebPにする時は、この行の頭の // を外す(ファイル名 Explan_1.webp …)
+  PAGES: { 'Explan_A/': 10, 'Explan_B/': 12, 'Explan_C/': 8 },   // v0189(56回目): WebP素材の枚数(A=10・B=12・C=8)。画像を増減したらここの数を直す。0=不明(探査)
+  EXT: '.webp',                            // v0189(56回目): 画像はWebP(Explan_1.webp …)
   DIR: 'Explan_A/', PREFIX: 'Explan_',   // v0148: モード別フォルダ Explan_A=Voldia(作図) / Explan_B=3Dイメージ / Explan_C=配置モード(下の監視で自動切替)
  
   ACCENT: '#e8a020',                       // Voldiaのアクセント色(--accent)

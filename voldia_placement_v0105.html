@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0105(56回目): 単独で開いた時のヘルプガイド(HELPGUIDE_CFG)に EXT='.webp'・PAGES={Explan_C/: 8} を追加(本体HTMLと同じ設定にそろえた)。それ以外の変更なし。 -->
 <!-- v0104(54回目): 足場の編集ボタンを、1段の足場ではグレーアウト(#scf-btn-edit:disabled)。それ以外の変更なし。 -->
 <!-- v0103(53回目): ビューアのひな形 r4(書き出しビューアの最下部に規約への注意書き)に合わせて、ひな形の読込を ?v=r4 に(キャッシュ対策)。js/voldia_placement.js の VIEWER_TEMPLATE_VER_NEED=r4。HTMLの中身はそれ以外変更なし。 -->
 <!-- v0102(52回目): 「Enterで繰り返し配置」と案内バナーの完全な排他表示(JS)。HTMLの中身は変更なし(読み込み直し用に版だけ上げた)。 -->
@@ -671,7 +672,7 @@
      voldia_models.jsはvoldia_placement.jsより前に読み込むこと(順序は従来どおり)。 -->
 <script>
 // v0083(45回目): ヘルプガイドの読み込み。本体(Voldia)内のiframeでは本体のガイドを開くので読み込まない。単独で開いた時だけ自前のガイドを使う。
-window.HELPGUIDE_CFG = { DIR: 'Explan_C/', PREFIX: 'Explan_', ACCENT: '#4caf50', PANEL_TOP: 120, TOAST_PC: '“簡単な説明”は、F1キーでいつでも呼び出せます。' };
+window.HELPGUIDE_CFG = { DIR: 'Explan_C/', PREFIX: 'Explan_', EXT: '.webp', PAGES: { 'Explan_C/': 8 }, ACCENT: '#4caf50', PANEL_TOP: 120, TOAST_PC: '“簡単な説明”は、F1キーでいつでも呼び出せます。' };
 if (window.parent === window) { document.write('<script src="js/voldia_helpguide.js"><\/script>'); }
 </script>
 <script src="js/voldia_placement.js"></script>
