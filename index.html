@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- v0191(56回目): 3D(js/voldia3d.js r165)=法面の面の整理で扇が増える時は整理を見送る(Voldia_2026-11-25.vold が扇判定で赤になる件の修正)。このHTMLは版表示のみ更新(v0190→v0191)。 -->
 <!-- v0190(56回目・A3仮): 2D作図面(draw-cv)を画面サイズcanvasにしてベクターで描き直す方式に変更(拡大時のにじみ解消)。変更は js/voldia_main.js・js/voldia_export.js。このHTMLは版表示のみ更新(v0189→v0190)。戻す先=Voldia_仮FIX_A3導入前_v0189。 -->
 <!-- v0189(56回目): F1「簡単な説明」の画像をWebPに入れ替え。HELPGUIDE_CFG の EXT を '.webp' に(コメント解除)・PAGES を {A:10, B:12, C:8} に。画像の中身は触らない。js/voldia_helpguide.js は無変更。アプリ内左上のバージョン表示を v0188→v0189 に更新。 -->
 <!-- v0188(55回目): js/voldia3d.js r164。合体した輪郭の法面が平面にならない(縞=扇)形は、個別に戻さず赤にして計算を中止する(「矩形などに分けて描きなおしてください」)。r163の後付け(傾きの外れで合体を取りやめる採点)は外した。HTMLの中身はバージョン表示のみ。アプリ内左上のバージョン表示を v0187→v0188 に更新。 -->
@@ -595,7 +596,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0190</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0191</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
