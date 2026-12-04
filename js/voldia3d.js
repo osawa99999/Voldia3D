@@ -1,3 +1,4 @@
+// 56回目(r165): 法面の面の整理(_simplifyFrustumManifold)の採用条件に『整理で扇が増えていない』を追加。輪郭の細い段差(20〜70mm)で整理が扇を作り、体積は合っているのに r164 の扇判定で赤(中止)になる誤判定を解消。構造的な扇(これはダメ.vold等)は整理の有無に関係なく残るので、赤判定(r164)は従来どおり。window._simplifyFanGuard=false で旧挙動。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP(voldia3d.js は r164)。
 // r164(55回目): 合体した輪郭の3Dに「扇」(法面が設計の傾きから0.03以上外れ、辺でつながった隣の三角形とも法線が合わない・最大辺500mm以上の三角形=円錐状の縞)が出る形は、個別に戻さず、runCalcの事前判定(_mergeFanRejectGroups)で図形を赤にして中止する(「矩形などに分けて描きなおしてください」)。マスター方針: 無理に作って形・体積を間違えるくらいなら弾く。0.03(≒1.7°)未満は頂点量子化(10mm)のノイズで、見た目にも体積にも影響しないので弾かない。最大辺500mm未満はバケット幅より小さい形として弾かない(鋭角カットのMIN_MM=500と同じ考え方)。扇の判定は _cavityFanDefects(合体した輪郭1個を3D化した結果にだけ使う。ブール演算で切られた面は誤検出するので全体には使わない)。これに伴い、r163の「法面の傾きの外れ(offA)で合体を取りやめる」後付けの採点は外した(adjacent/nested 160シーンは結果不変・乱数198シーンで体積差0.2%以内)。根拠: 乱数の合体図形213個で、扇の外れが0.03以上の23個だけが縞(外れ0.1以上は体積が最大-55%・中央値-1.4%)・0.03未満の53個は無害。個別の図形2032個で扇が出たのは1個だけ(扇は合体輪郭だけの問題)。角問題・やばい系・床クラック・同深さ4図形・重なる2図形は結果不変。同深さ3図形(縞の出るVold)は赤で中止になる。
 // r163(54回目): 合体の全体チェック(_sceneDefects)に「法面の傾きが設計(45°等)から外れた面積」を欠陥として足した。合体した輪郭のオフセットが細い所・凹みで法面を小さな面に割り、3Dで面がRっぽい縞に見える(例: 破綻テスト_体積ずれ_同深さ3図形.vold 三角形143枚→57枚・体積500.37→510.94=合体なしの数値積分と一致)のを、合体を取りやめて防ぐ。角問題・床クラック・やばい系は結果不変(580ケース+問題Vold8件で確認)。
 // 52回目(マスター報告 Voldia_261127_0838.vold): 山留ハッチ(縞)が壁面より手前に浮いて見える不具合の根本修正。_buildYamadomeOverlayGeomData が辺の『外向き』を図形の重心方向で決めていたため、凹んだ山留(V字の切れ込み等)の辺で向きが逆になり、ハッチが壁の手前へ約10cmずれていた。符号付き面積から決めた本当の外向き法線に変更(接触区間の判定 _clipYamadomeOverlayToContact と同じ向きの決め方)。微勾配(noSlope)とは無関係。配置モードの同じ式も同時に修正(voldia_placement.js r160)。
@@ -2766,6 +2767,14 @@ function _boundariesPlan(contour, topZ, botZ, SC, plainLoft){
 //  対象: 傾斜つきの法面のfrustum(blue)だけ。紫(垂直面の微テーパー15mm)・グレーは、許容と同程度の傾きを潰して垂直面に戻す恐れがあるので対象外。
 //  量子化0(Land Logic/LandXML)は量子化ノイズが無いので対象外(LandXML用の形は従来どおり)。
 //  採用条件(安全装置): 三角形が減る/status正常/体積が0.1%以内。満たさなければ何もしない(=従来と完全に同じ出力)。
+// 56回目(r165): Manifoldの形(1個のfrustum)から、扇(法面のはずなのに設計の傾きから外れ、隣とも合わない三角形)を数える。
+//  _simplifyFrustumManifold の採用条件で『整理で扇が増えていないか』を見るために使う。判定の中身は _cavityFanDefects(55回目 r164)と同じ。
+function _manifoldFanDefects(man){
+  const gm = man.getMesh(), np = gm.numProp || 3, nv = gm.vertProperties.length / np;
+  const P = new Float32Array(nv * 3);
+  for(let i=0;i<nv;i++){ P[i*3] = gm.vertProperties[i*np]; P[i*3+1] = gm.vertProperties[i*np+1]; P[i*3+2] = gm.vertProperties[i*np+2]; }
+  return _cavityFanDefects({ positions: P, cyanIndices: gm.triVerts, redIndices: [] });
+}
 function _simplifyFrustumManifold(Manifold, Mesh, meshDatas, mans, f){
   try{
     const q = window._vertexQuantMm;
@@ -2790,6 +2799,18 @@ function _simplifyFrustumManifold(Manifold, Mesh, meshDatas, mans, f){
     const s2 = uq.simplify(1.5 * q / 1000);                            // メートル単位(SC=0.001)
     const ok = s2 && (!s2.status || s2.status() === 'NoError') && s2.numTri() > 0 && s2.numTri() < nOrig
       && Math.abs(s2.volume() - uo.volume()) <= Math.max(1e-6, Math.abs(uo.volume()) * 0.001);
+    // 56回目(r165): 採用条件に『整理で扇(傾きが設計から外れた細長い三角形)が増えていない』を追加。
+    //  原因: 輪郭に20〜70mm程度の細い段差(手描きの端のわずかなズレ)があると、Simplify(許容=量子化の1.5倍)が下端の段差の頂点だけを畳み、
+    //  上端の輪(段差あり)と下端の輪(段差なし)の頂点の対応が崩れて、細長い『扇』ができる。体積は0.1%以内に収まるので従来の条件では通っていた。
+    //  扇が増える時は整理を見送る(=従来どおり丸めただけの正確な平面の面のまま。扇も出ない)。window._simplifyFanGuard=false で無効(比較用)。
+    let fanOk = true, fo = 0, f2 = 0;
+    if(ok && window._simplifyFanGuard !== false){
+      try{ fo = _manifoldFanDefects(uo).fanBadN; f2 = _manifoldFanDefects(s2).fanBadN; fanOk = !(f2 > fo); }catch(e){ fanOk = true; }
+    }
+    if(ok && !fanOk){
+      console.warn(`[SIMPLIFY] 見送り(扇が増える): 扇 ${fo}→${f2}枚。整理しないで続行します`);
+      return mans;
+    }
     if(ok){
       console.log(`[SIMPLIFY] 法面の面を整理: ${nOrig}→${s2.numTri()}三角形 (格子${q}mm・許容${q*1.5}mm)`);
       return [s2];
