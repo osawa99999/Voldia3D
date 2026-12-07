@@ -1,3 +1,4 @@
+// 57回目(r166): 鋭角カットの警告ダイアログ(「法面オブジェクトに鋭角部分(40°以下)が検知されました」)の幅を 440px→540px(画面幅の92%まで)に広げ、「に/鋭」の途中改行が出ないようにした。文言・処理は変更なし。
 // 56回目(r165): 法面の面の整理(_simplifyFrustumManifold)の採用条件に『整理で扇が増えていない』を追加。輪郭の細い段差(20〜70mm)で整理が扇を作り、体積は合っているのに r164 の扇判定で赤(中止)になる誤判定を解消。構造的な扇(これはダメ.vold等)は整理の有無に関係なく残るので、赤判定(r164)は従来どおり。window._simplifyFanGuard=false で旧挙動。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP(voldia3d.js は r164)。
 // r164(55回目): 合体した輪郭の3Dに「扇」(法面が設計の傾きから0.03以上外れ、辺でつながった隣の三角形とも法線が合わない・最大辺500mm以上の三角形=円錐状の縞)が出る形は、個別に戻さず、runCalcの事前判定(_mergeFanRejectGroups)で図形を赤にして中止する(「矩形などに分けて描きなおしてください」)。マスター方針: 無理に作って形・体積を間違えるくらいなら弾く。0.03(≒1.7°)未満は頂点量子化(10mm)のノイズで、見た目にも体積にも影響しないので弾かない。最大辺500mm未満はバケット幅より小さい形として弾かない(鋭角カットのMIN_MM=500と同じ考え方)。扇の判定は _cavityFanDefects(合体した輪郭1個を3D化した結果にだけ使う。ブール演算で切られた面は誤検出するので全体には使わない)。これに伴い、r163の「法面の傾きの外れ(offA)で合体を取りやめる」後付けの採点は外した(adjacent/nested 160シーンは結果不変・乱数198シーンで体積差0.2%以内)。根拠: 乱数の合体図形213個で、扇の外れが0.03以上の23個だけが縞(外れ0.1以上は体積が最大-55%・中央値-1.4%)・0.03未満の53個は無害。個別の図形2032個で扇が出たのは1個だけ(扇は合体輪郭だけの問題)。角問題・やばい系・床クラック・同深さ4図形・重なる2図形は結果不変。同深さ3図形(縞の出るVold)は赤で中止になる。
 // r163(54回目): 合体の全体チェック(_sceneDefects)に「法面の傾きが設計(45°等)から外れた面積」を欠陥として足した。合体した輪郭のオフセットが細い所・凹みで法面を小さな面に割り、3Dで面がRっぽい縞に見える(例: 破綻テスト_体積ずれ_同深さ3図形.vold 三角形143枚→57枚・体積500.37→510.94=合体なしの数値積分と一致)のを、合体を取りやめて防ぐ。角問題・床クラック・やばい系は結果不変(580ケース+問題Vold8件で確認)。
@@ -3780,7 +3781,7 @@ async function runCalc(mode){
         const overlay = document.createElement('div');
         overlay.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:30000;display:flex;align-items:center;justify-content:center;';
         overlay.innerHTML=`
-          <div style="background:#1e1e2e;border:1px solid #444;border-radius:10px;padding:28px 32px;max-width:440px;text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.6);">
+          <div style="background:#1e1e2e;border:1px solid #444;border-radius:10px;padding:28px 32px;max-width:min(540px,92vw);text-align:center;box-shadow:0 8px 32px rgba(0,0,0,.6);">
             <div style="font-size:2rem;margin-bottom:12px;">⚠️</div>
             <div style="font-size:1rem;color:#e0e0e0;line-height:1.9;margin-bottom:20px;">
               法面オブジェクトに<strong style="color:#ffb74d;">鋭角部分（40°以下）</strong>が検知されました。<br>
