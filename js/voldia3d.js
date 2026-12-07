@@ -1,4 +1,4 @@
-// 57回目(r168): クチバシのカットを『2点を結ぶ直線』に拡張(Dの輪郭が折れ曲がる形でも切れる)。クチバシが実際に出る時だけ適用。↓以下はr167の説明: クチバシ問題の対策(2D段階カット)を追加。浅い面と深い面が当たる時、①法面どうし②深い方が天端以上③カットの新辺が直線1本④その両端の角が60°以上⑤残りが0.05㎡以上で自己交差なし、を全部満たした組だけ、浅い面の重なる部分を計算用データから切り落とす(作図データは変えない)。満たさない組は今と完全に同じ。window._kuchibashiTrim=false で無効。戻す先=Voldia_仮FIX_クチバシ導入前_v0192 のZIP(voldia3d.jsはr166)。
+// 57回目(r169): クチバシのカットの安全判定を「新しい角が60°以上」から「新しい頂点の先端が深い面の法面から出ないか」に置き換え、Aが使えない形は深い面の輪郭に沿って切る候補Bを追加(3本形状-2000で切れなかった)。↓以下はr168の説明: クチバシのカットを『2点を結ぶ直線』に拡張(Dの輪郭が折れ曲がる形でも切れる)。クチバシが実際に出る時だけ適用。↓以下はr167の説明: クチバシ問題の対策(2D段階カット)を追加。浅い面と深い面が当たる時、①法面どうし②深い方が天端以上③カットの新辺が直線1本④その両端の角が60°以上⑤残りが0.05㎡以上で自己交差なし、を全部満たした組だけ、浅い面の重なる部分を計算用データから切り落とす(作図データは変えない)。満たさない組は今と完全に同じ。window._kuchibashiTrim=false で無効。戻す先=Voldia_仮FIX_クチバシ導入前_v0192 のZIP(voldia3d.jsはr166)。
 // 57回目(r166): 鋭角カットの警告ダイアログ(「法面オブジェクトに鋭角部分(40°以下)が検知されました」)の幅を 440px→540px(画面幅の92%まで)に広げ、「に/鋭」の途中改行が出ないようにした。文言・処理は変更なし。
 // 56回目(r165): 法面の面の整理(_simplifyFrustumManifold)の採用条件に『整理で扇が増えていない』を追加。輪郭の細い段差(20〜70mm)で整理が扇を作り、体積は合っているのに r164 の扇判定で赤(中止)になる誤判定を解消。構造的な扇(これはダメ.vold等)は整理の有無に関係なく残るので、赤判定(r164)は従来どおり。window._simplifyFanGuard=false で旧挙動。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP(voldia3d.js は r164)。
 // r164(55回目): 合体した輪郭の3Dに「扇」(法面が設計の傾きから0.03以上外れ、辺でつながった隣の三角形とも法線が合わない・最大辺500mm以上の三角形=円錐状の縞)が出る形は、個別に戻さず、runCalcの事前判定(_mergeFanRejectGroups)で図形を赤にして中止する(「矩形などに分けて描きなおしてください」)。マスター方針: 無理に作って形・体積を間違えるくらいなら弾く。0.03(≒1.7°)未満は頂点量子化(10mm)のノイズで、見た目にも体積にも影響しないので弾かない。最大辺500mm未満はバケット幅より小さい形として弾かない(鋭角カットのMIN_MM=500と同じ考え方)。扇の判定は _cavityFanDefects(合体した輪郭1個を3D化した結果にだけ使う。ブール演算で切られた面は誤検出するので全体には使わない)。これに伴い、r163の「法面の傾きの外れ(offA)で合体を取りやめる」後付けの採点は外した(adjacent/nested 160シーンは結果不変・乱数198シーンで体積差0.2%以内)。根拠: 乱数の合体図形213個で、扇の外れが0.03以上の23個だけが縞(外れ0.1以上は体積が最大-55%・中央値-1.4%)・0.03未満の53個は無害。個別の図形2032個で扇が出たのは1個だけ(扇は合体輪郭だけの問題)。角問題・やばい系・床クラック・同深さ4図形・重なる2図形は結果不変。同深さ3図形(縞の出るVold)は赤で中止になる。
@@ -3639,10 +3639,14 @@ function _kuchiDistToRing(px,py,ring){
   for(let i=0;i<ring.length;i++){ const a=ring[i], b=ring[(i+1)%ring.length]; const r=_segDistMm(px,py,a.x,a.y,b.x,b.y); if(r.d<best) best=r.d; }
   return best;
 }
-// r168: SとDの重なりの輪郭のうち「Sの輪郭の弧」が1かたまりなら、その両端P,Qを直線で結んで、弧の側(=Dの中にあるSの先端側)を切り落とす。
-//   (Dの輪郭が折れ曲がっていても使える。Dの輪郭が直線1本なら、Dの輪郭に沿った従来のカットと同じ結果になる)
-//   切り落とす部分は全部Dの床の中にあるので、掘削体積としてはDに含まれる(Dの中のSの先端だけが無くなる)。
-//   ただしクチバシが実際に出る時だけ行う: 取り除く頂点の法面マイター先端が、Dの法面(天端)の外形から出る場合だけ。出ない時は何もしない(今と同じ出力)。
+// r169: クチバシが「実際に出る」時だけ、浅い面Sの深い面Dと重なる部分を、掘削体積が変わらない形で切り落とす。
+//   (切り落とす部分は必ずDの床の中。Dの中のSの先端だけが無くなる。)
+//   切り方の候補を順に試し、最初に安全なものを採用する。安全でなければ何もしない(今と同じ出力)。
+//     A: SとDの重なりの輪郭のうち「Sの輪郭の弧」が1かたまりなら、その両端P,Qを直線で結んで、弧の側を切り落とす(Dの輪郭が折れ曲がっていても使える)
+//     B: Aが使えない時(PQがDの外を通る等)は、Dの輪郭に沿って重なり全体を切り落とす(Sから D を引く)
+//   安全の条件: 切り口にできる新しい頂点(凸なもの)が、法面マイターの先端(頂点から外向きに hS/sin(内角/2))を伸ばした時に、Dの法面の外形(天端・hD)から出ないこと
+//   (新しい鋭角ができても、その先端がDの法面の中に隠れるなら害は無い。出るなら新しいクチバシになるので使わない)。内角が minDeg(既定30°)未満の頂点は、先端が長すぎるので使わない。
+//   r168までは「新しい角が60°以上」で代用していた。実際の判定(先端が出るか)に置き換えた(3本形状で、60°未満でも先端がDに隠れる形が切れなかったため)。
 function _kuchiTryCut(S, D, minDeg, hS, hD){
   const SF=100, TOL=1.0; // 0.01mm単位の整数でClipperに渡す。点と辺の一致は1mm以内
   const toPath=(pts)=>pts.map(p=>({X:Math.round(p.x*SF), Y:Math.round(p.y*SF)}));
@@ -3658,7 +3662,6 @@ function _kuchiTryCut(S, D, minDeg, hS, hD){
   const n=S.length;
   if(n<3 || n>64) return null;
   const aS=Math.abs(_kuchiRingArea2(S))/2;
-  // 重なり I が1つの穴なし多角形であること
   const Is=clip(S,D,ClipperLib.ClipType.ctIntersection);
   if(Is.length!==1) return null;
   const I=toMm(Is[0]), m=I.length;
@@ -3666,105 +3669,123 @@ function _kuchiTryCut(S, D, minDeg, hS, hD){
   const aI=Math.abs(_kuchiRingArea2(I))/2;
   if(aI<1000) return null;                  // 重なりが0.001㎡未満(接しているだけ)は何もしない
   if(aS-aI<50000) return null;              // Sが全部Dの中(または残りが0.05㎡未満)は対象外
-  // Iの辺を分類: S=Sの輪郭だけの辺 / D=Dの輪郭だけの辺 / B=両方 / X=どちらでもない
-  const flags=[];
-  for(let i=0;i<m;i++){
-    const a=I[i], b=I[(i+1)%m], mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
-    const onS=_kuchiDistToRing(a.x,a.y,S)<TOL && _kuchiDistToRing(b.x,b.y,S)<TOL && _kuchiDistToRing(mx,my,S)<TOL;
-    const onD=_kuchiDistToRing(a.x,a.y,D)<TOL && _kuchiDistToRing(b.x,b.y,D)<TOL && _kuchiDistToRing(mx,my,D)<TOL;
-    flags.push(onS&&!onD ? 'S' : (onD&&!onS ? 'D' : (onS&&onD ? 'B' : 'X')));
-  }
-  if(flags.indexOf('X')>=0) return null;
-  // Sの弧(S辺)が輪の中で1かたまり(ゲート1つ)
-  let starts=0, first=-1, cnt=0;
-  for(let i=0;i<m;i++){ if(flags[i]==='S'){ cnt++; if(flags[(i-1+m)%m]!=='S'){ starts++; first=i; } } }
-  if(cnt===0 || starts!==1 || cnt===m) return null;
-  const chain=[]; let k=first;
-  while(flags[k%m]==='S'){ chain.push(I[k%m]); k++; }
-  chain.push(I[k%m]);                       // 弧の最後の点
-  if(chain.length<3) return null;           // 弧に頂点が無い(Sの辺が1本通り抜けるだけ)
-  const P0=chain[0], Q0=chain[chain.length-1];
-  if(Math.hypot(P0.x-Q0.x,P0.y-Q0.y)<TOL) return null;
-  // 弧の内側の点は、Sの輪の頂点でなければならない。Sの輪で連続しているか(向きはどちらでも可)
-  const idx=[];
-  for(let q=1;q<chain.length-1;q++){
-    let j=-1; for(let t=0;t<n;t++){ if(Math.hypot(S[t].x-chain[q].x,S[t].y-chain[q].y)<TOL){ j=t; break; } }
-    if(j<0) return null; idx.push(j);
-  }
-  let asc=true, desc=true;
-  for(let t=1;t<idx.length;t++){ if((idx[t-1]+1)%n!==idx[t]) asc=false; if((idx[t]+1)%n!==idx[t-1]) desc=false; }
-  if(!asc && !desc) return null;
-  const ids=asc ? idx : idx.slice().reverse();   // Sの輪の向きにそろえた、弧の頂点の番号
-  const u=(ids[0]-1+n)%n, v=(ids[ids.length-1]+1)%n;
-  if(ids.indexOf(u)>=0 || ids.indexOf(v)>=0) return null;
-  const onSeg=(pt,a,b)=>_segDistMm(pt.x,pt.y,a.x,a.y,b.x,b.y).d<TOL;
-  const lastId=ids[ids.length-1];
-  let P, Q; // P=弧に入る側(辺 u→ids[0] の上), Q=弧から出る側(辺 ids[last]→v の上)。頂点が1つだけの時は向きが決まらないので、両方の割り当てを試す
-  if(onSeg(P0,S[u],S[ids[0]]) && onSeg(Q0,S[lastId],S[v])){ P=P0; Q=Q0; }
-  else if(onSeg(Q0,S[u],S[ids[0]]) && onSeg(P0,S[lastId],S[v])){ P=Q0; Q=P0; }
-  else return null;
-  // 切り落とす部分 R(弧+直線PQ)が単純な多角形で、全部Dの中にあること
-  const R=chain.slice();
-  if(_ringSelfIntersects(R)) return null;
-  const outD=clip(R,D,ClipperLib.ClipType.ctDifference);
-  let outA=0; outD.forEach(pp=>{ outA+=Math.abs(_kuchiRingArea2(toMm(pp)))/2; });
-  if(outA>1000) return null;
-  // カット後の輪: 弧の頂点を取り除き、その位置に P,Q を入れる(差集合を使わない=誤差の細い残りを作らない)
-  const ring=[];
-  for(let t=0;t<n;t++){
-    if(ids.indexOf(t)>=0) continue;
-    ring.push({x:S[t].x, y:S[t].y});
-    if(t===u){ ring.push({x:P.x,y:P.y}); ring.push({x:Q.x,y:Q.y}); }
-  }
-  const clean=[];
-  ring.forEach(pt=>{ if(!clean.length || Math.hypot(clean[clean.length-1].x-pt.x,clean[clean.length-1].y-pt.y)>=TOL) clean.push(pt); });
-  if(clean.length>1 && Math.hypot(clean[0].x-clean[clean.length-1].x,clean[0].y-clean[clean.length-1].y)<TOL) clean.pop();
-  if(clean.length<3 || clean.length>n+2) return null;
-  if(_ringSelfIntersects(clean)) return null;
-  const aN=Math.abs(_kuchiRingArea2(clean))/2;
-  if(aN<50000 || aN>=aS) return null;
-  // PとQにできる角が minDeg 以上(新しい鋭角を作らない)
-  const sgn=Math.sign(_kuchiRingArea2(clean))||1, cm=clean.length;
-  const angleAt=(pt)=>{
-    let best=null;
-    for(let i=0;i<cm;i++){ const vv=clean[i]; if(Math.hypot(vv.x-pt.x,vv.y-pt.y)>TOL) continue;
-      const pp=clean[(i-1+cm)%cm], nn=clean[(i+1)%cm]; const d1x=vv.x-pp.x,d1y=vv.y-pp.y,d2x=nn.x-vv.x,d2y=nn.y-vv.y;
-      const turn=Math.atan2(d1x*d2y-d1y*d2x, d1x*d2x+d1y*d2y)*180/Math.PI;
-      const ang=180-sgn*turn; best=(best===null)?ang:Math.min(best,ang); }
-    return best;
-  };
-  const aP=angleAt(P), aQ=angleAt(Q);
-  if(aP===null||aQ===null||aP<minDeg||aQ<minDeg) return null;
-  // クチバシが実際にあるか: 取り除く頂点の法面マイター先端(頂点から外向きに hS/sin(内角/2))が、Dの法面の外形(天端・hD)から出るか
-  const sSgn=Math.sign(_kuchiRingArea2(S))||1;
+  // Dの法面の外形(天端): マイター結合で hD だけ広げる(+50mmの余裕)
   const dPath=toPath(D); if(!ClipperLib.Clipper.Orientation(dPath)) dPath.reverse();
   const co=new ClipperLib.ClipperOffset(10, 0.25*SF);
   co.AddPath(dPath, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon);
-  const dOff=new ClipperLib.Paths(); co.Execute(dOff, (hD+50)*SF);   // 50mmの余裕を見る
-  let poke=false;
-  ids.forEach(i=>{
-    const vv=S[i], pp=S[(i-1+n)%n], nn=S[(i+1)%n];
+  const dOff=new ClipperLib.Paths(); co.Execute(dOff, (hD+50)*SF);
+  const insideOff=(x,y)=>{ const pt={X:Math.round(x*SF), Y:Math.round(y*SF)}; for(const path of dOff){ if(ClipperLib.Clipper.PointInPolygon(pt,path)!==0) return true; } return false; };
+  // 凸な頂点 i の法面マイター先端が、Dの法面の外形から出るか(出る=クチバシ)。ring の向きは sgn(符号付き面積)
+  const tipPokes=(ring,i,sgn)=>{
+    const k=ring.length, vv=ring[i], pp=ring[(i-1+k)%k], nn=ring[(i+1)%k];
     const e1x=pp.x-vv.x,e1y=pp.y-vv.y,e2x=nn.x-vv.x,e2y=nn.y-vv.y, l1=Math.hypot(e1x,e1y), l2=Math.hypot(e2x,e2y);
-    if(l1<1||l2<1) return;
+    if(l1<1||l2<1) return {convex:false, poke:false, ang:180};
     const u1x=e1x/l1,u1y=e1y/l1,u2x=e2x/l2,u2y=e2y/l2;
     const th=Math.acos(Math.max(-1,Math.min(1,u1x*u2x+u1y*u2y)));
-    if(th<0.02||th>Math.PI-0.02) return;
     const cr=(vv.x-pp.x)*(nn.y-vv.y)-(vv.y-pp.y)*(nn.x-vv.x);
-    if(sSgn*cr<=0) return;                  // 凸の頂点だけ(凹はクチバシにならない)
-    const bx=u1x+u2x, by=u1y+u2y, lb=Math.hypot(bx,by); if(lb<1e-9) return;
+    if(sgn*cr<=0) return {convex:false, poke:false, ang:360-th*180/Math.PI};   // 凹(または一直線)の頂点はクチバシにならない
+    const ang=th*180/Math.PI;
+    if(th<0.02) return {convex:true, poke:true, ang};
+    const bx=u1x+u2x, by=u1y+u2y, lb=Math.hypot(bx,by);
+    if(lb<1e-9) return {convex:true, poke:false, ang};                          // ほぼ180°
     const L=hS/Math.sin(th/2);
-    const tip={X:Math.round((vv.x-bx/lb*L)*SF), Y:Math.round((vv.y-by/lb*L)*SF)};
-    let inside=false; for(const path of dOff){ if(ClipperLib.Clipper.PointInPolygon(tip,path)!==0){ inside=true; break; } }
-    if(!inside) poke=true;
-  });
-  if(!poke) return null;
-  return clean;
+    return {convex:true, poke:!insideOff(vv.x-bx/lb*L, vv.y-by/lb*L), ang};
+  };
+  // ① クチバシが実際にあるか: Dの中(境界を含む)にあるSの凸な頂点で、先端がDの法面の外形から出るものがあるか
+  const sSgn=Math.sign(_kuchiRingArea2(S))||1;
+  let beak=false;
+  for(let t=0;t<n && !beak;t++){
+    if(ClipperLib.Clipper.PointInPolygon({X:Math.round(S[t].x*SF),Y:Math.round(S[t].y*SF)}, toPath(D))===0) continue;
+    const r=tipPokes(S,t,sSgn); if(r.convex && r.poke) beak=true;
+  }
+  if(!beak) return null;
+  // ② 候補の安全確認: Sの頂点以外(=新しい頂点)で、内角が minDeg 以上、かつ凸なら先端がDの法面の外形から出ない
+  const safe=(ring)=>{
+    const k=ring.length; if(k<3 || k>n+D.length+2) return false;
+    if(_ringSelfIntersects(ring)) return false;
+    const aN=Math.abs(_kuchiRingArea2(ring))/2; if(aN<50000 || aN>=aS) return false;
+    const sg=Math.sign(_kuchiRingArea2(ring))||1;
+    for(let i=0;i<k;i++){
+      // Sの頂点と同じ位置で、角度も変わっていないものだけ「元のまま」とする(同じ位置でも辺が変わって角が鋭くなったものは新しい頂点として調べる)
+      let isOld=false;
+      for(let t=0;t<n;t++){
+        if(Math.hypot(S[t].x-ring[i].x,S[t].y-ring[i].y)<TOL){
+          const a0=tipPokes(S,t,sSgn).ang, a1=tipPokes(ring,i,sg).ang;
+          if(Math.abs(a0-a1)<0.5) isOld=true;
+          break;
+        }
+      }
+      if(isOld) continue;
+      const r=tipPokes(ring,i,sg);
+      if(r.ang<minDeg) return false;
+      if(r.convex && r.poke) return false;
+    }
+    return true;
+  };
+  // 候補A: 2点を結ぶ直線
+  const A=(function(){
+    const flags=[];
+    for(let i=0;i<m;i++){
+      const a=I[i], b=I[(i+1)%m], mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+      const onS=_kuchiDistToRing(a.x,a.y,S)<TOL && _kuchiDistToRing(b.x,b.y,S)<TOL && _kuchiDistToRing(mx,my,S)<TOL;
+      const onD=_kuchiDistToRing(a.x,a.y,D)<TOL && _kuchiDistToRing(b.x,b.y,D)<TOL && _kuchiDistToRing(mx,my,D)<TOL;
+      flags.push(onS&&!onD ? 'S' : (onD&&!onS ? 'D' : (onS&&onD ? 'B' : 'X')));
+    }
+    if(flags.indexOf('X')>=0) return null;
+    let starts=0, first=-1, cnt=0;
+    for(let i=0;i<m;i++){ if(flags[i]==='S'){ cnt++; if(flags[(i-1+m)%m]!=='S'){ starts++; first=i; } } }
+    if(cnt===0 || starts!==1 || cnt===m) return null;           // Sの弧が1かたまりでない(ゲートが複数)
+    const chain=[]; let k=first;
+    while(flags[k%m]==='S'){ chain.push(I[k%m]); k++; }
+    chain.push(I[k%m]);
+    if(chain.length<3) return null;                              // 弧に頂点が無い
+    const P0=chain[0], Q0=chain[chain.length-1];
+    if(Math.hypot(P0.x-Q0.x,P0.y-Q0.y)<TOL) return null;
+    const idx=[];
+    for(let q=1;q<chain.length-1;q++){
+      let j=-1; for(let t=0;t<n;t++){ if(Math.hypot(S[t].x-chain[q].x,S[t].y-chain[q].y)<TOL){ j=t; break; } }
+      if(j<0) return null; idx.push(j);
+    }
+    let asc=true, desc=true;
+    for(let t=1;t<idx.length;t++){ if((idx[t-1]+1)%n!==idx[t]) asc=false; if((idx[t]+1)%n!==idx[t-1]) desc=false; }
+    if(!asc && !desc) return null;
+    const ids=asc ? idx : idx.slice().reverse();
+    const u=(ids[0]-1+n)%n, v=(ids[ids.length-1]+1)%n;
+    if(ids.indexOf(u)>=0 || ids.indexOf(v)>=0) return null;
+    const onSeg=(pt,a,b)=>_segDistMm(pt.x,pt.y,a.x,a.y,b.x,b.y).d<TOL;
+    const lastId=ids[ids.length-1];
+    let P, Q; // P=弧に入る側(辺 u→ids[0] の上), Q=弧から出る側(辺 ids[last]→v の上)
+    if(onSeg(P0,S[u],S[ids[0]]) && onSeg(Q0,S[lastId],S[v])){ P=P0; Q=Q0; }
+    else if(onSeg(Q0,S[u],S[ids[0]]) && onSeg(P0,S[lastId],S[v])){ P=Q0; Q=P0; }
+    else return null;
+    // 切り落とす部分 R(弧+直線PQ)が単純な多角形で、全部Dの中にあること
+    if(_ringSelfIntersects(chain)) return null;
+    const outD=clip(chain,D,ClipperLib.ClipType.ctDifference);
+    let outA=0; outD.forEach(pp=>{ outA+=Math.abs(_kuchiRingArea2(toMm(pp)))/2; });
+    if(outA>1000) return null;
+    // 弧の頂点を取り除き、その位置に P,Q を入れる(差集合を使わない=誤差の細い残りを作らない)
+    const ring=[];
+    for(let t=0;t<n;t++){
+      if(ids.indexOf(t)>=0) continue;
+      ring.push({x:S[t].x, y:S[t].y});
+      if(t===u){ ring.push({x:P.x,y:P.y}); ring.push({x:Q.x,y:Q.y}); }
+    }
+    const clean=[];
+    ring.forEach(pt=>{ if(!clean.length || Math.hypot(clean[clean.length-1].x-pt.x,clean[clean.length-1].y-pt.y)>=TOL) clean.push(pt); });
+    if(clean.length>1 && Math.hypot(clean[0].x-clean[clean.length-1].x,clean[0].y-clean[clean.length-1].y)<TOL) clean.pop();
+    return clean;
+  })();
+  if(A && safe(A)) return A;
+  // 候補B: Dの輪郭に沿って重なり全体を切り落とす(S − D)
+  const Bs=clip(S,D,ClipperLib.ClipType.ctDifference);
+  if(Bs.length===1){ const B=toMm(Bs[0]); if(safe(B)) return B; }
+  return null;
 }
 function _kuchiTrimFrustums(fs){
   const out={fs, n:0, names:[]};
   if(typeof window!=='undefined' && window._kuchibashiTrim===false) return out;
   if(typeof ClipperLib==='undefined') return out;
-  const minDeg=(typeof window!=='undefined' && typeof window._kuchibashiMinDeg==='number') ? window._kuchibashiMinDeg : 60;
+  const minDeg=(typeof window!=='undefined' && typeof window._kuchibashiMinDeg==='number') ? window._kuchibashiMinDeg : 30;
   let sr=1; try{ sr=getSlopeRatio(); }catch(e){ sr=1; }
   const ok=(f)=>f && !f.noSlope && f.color!=='gray' && f.ptsMm && f.ptsMm.length>=3 && !(f.holesMm && f.holesMm.length);
   const flo=(f)=>f.tl - f.D; // 下端(捨コン込み)。捨コン厚は全図形で同じなので、浅い・深いの比較にそのまま使える
