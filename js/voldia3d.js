@@ -1,3 +1,4 @@
+// 57回目(r167): クチバシ問題の対策(2D段階カット)を追加。浅い面と深い面が当たる時、①法面どうし②深い方が天端以上③カットの新辺が直線1本④その両端の角が60°以上⑤残りが0.05㎡以上で自己交差なし、を全部満たした組だけ、浅い面の重なる部分を計算用データから切り落とす(作図データは変えない)。満たさない組は今と完全に同じ。window._kuchibashiTrim=false で無効。戻す先=Voldia_仮FIX_クチバシ導入前_v0192 のZIP(voldia3d.jsはr166)。
 // 57回目(r166): 鋭角カットの警告ダイアログ(「法面オブジェクトに鋭角部分(40°以下)が検知されました」)の幅を 440px→540px(画面幅の92%まで)に広げ、「に/鋭」の途中改行が出ないようにした。文言・処理は変更なし。
 // 56回目(r165): 法面の面の整理(_simplifyFrustumManifold)の採用条件に『整理で扇が増えていない』を追加。輪郭の細い段差(20〜70mm)で整理が扇を作り、体積は合っているのに r164 の扇判定で赤(中止)になる誤判定を解消。構造的な扇(これはダメ.vold等)は整理の有無に関係なく残るので、赤判定(r164)は従来どおり。window._simplifyFanGuard=false で旧挙動。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP(voldia3d.js は r164)。
 // r164(55回目): 合体した輪郭の3Dに「扇」(法面が設計の傾きから0.03以上外れ、辺でつながった隣の三角形とも法線が合わない・最大辺500mm以上の三角形=円錐状の縞)が出る形は、個別に戻さず、runCalcの事前判定(_mergeFanRejectGroups)で図形を赤にして中止する(「矩形などに分けて描きなおしてください」)。マスター方針: 無理に作って形・体積を間違えるくらいなら弾く。0.03(≒1.7°)未満は頂点量子化(10mm)のノイズで、見た目にも体積にも影響しないので弾かない。最大辺500mm未満はバケット幅より小さい形として弾かない(鋭角カットのMIN_MM=500と同じ考え方)。扇の判定は _cavityFanDefects(合体した輪郭1個を3D化した結果にだけ使う。ブール演算で切られた面は誤検出するので全体には使わない)。これに伴い、r163の「法面の傾きの外れ(offA)で合体を取りやめる」後付けの採点は外した(adjacent/nested 160シーンは結果不変・乱数198シーンで体積差0.2%以内)。根拠: 乱数の合体図形213個で、扇の外れが0.03以上の23個だけが縞(外れ0.1以上は体積が最大-55%・中央値-1.4%)・0.03未満の53個は無害。個別の図形2032個で扇が出たのは1個だけ(扇は合体輪郭だけの問題)。角問題・やばい系・床クラック・同深さ4図形・重なる2図形は結果不変。同深さ3図形(縞の出るVold)は赤で中止になる。
@@ -3619,6 +3620,99 @@ async function handle3DBuildFailure(fs, mode){
   }
 }
 
+// ============================================================
+// r167(57回目): クチバシ問題 — 浅い面と深い面が当たる時、2D段階で浅い面を深い面でカット(計算用データのみ・作図データは変えない)
+//   原因: 鋭角に近い頂点(40°超)を持つ浅い図形の法面は、頂点を斜めに延ばした長い先端(=クチバシ)になる。それが深い図形の壁を突き抜けて外に出る。
+//   方針(マスター): 浅い図形のうち深い図形の床と重なる部分は、掘削体積としては深い方に含まれる。なので重なる部分を先に切り落とせば、突き出す先端が元から無くなる。
+//   適用条件(マスター案・全部を満たした時だけ。満たさなければ今と完全に同じ出力):
+//     ①対象は法面を持つ図形どうし(紫=垂直面・グレー=既存躯体・穴あきは対象外。計算モードは土量計算のみ)
+//     ②Sが浅い(下端が1mm以上浅い)・Dが深い。Dの天端がSの天端以上(Dが届かない高さにSがある時は、切ると掘削が消えるので対象外)
+//     ③カットで新しくできる辺が「1本の直線」(折れ曲がる・複数に分かれる・穴になる・2つに割れるカットは対象外)
+//     ④その直線の両端にできる角が、いずれも MINDEG(既定60°)以上(新しい鋭角ができて、クチバシが別の場所にできるのを防ぐ)
+//     ⑤カット後の面積が0.05㎡以上・自己交差なし・頂点数が元+2以内
+//   window._kuchibashiTrim=false で無効(今まで通り)。window._kuchibashiMinDeg で角度のしきい値を変更。
+//   (仮)FIX=Voldia_仮FIX_クチバシ導入前_v0192_2026-12-07.zip(voldia3d.jsはr166)。
+// ============================================================
+function _kuchiRingArea2(p){ let a=0; for(let i=0;i<p.length;i++){ const j=(i+1)%p.length; a+=p[i].x*p[j].y-p[j].x*p[i].y; } return a; } // 符号付き面積×2
+function _kuchiDistToRing(px,py,ring){
+  let best=Infinity;
+  for(let i=0;i<ring.length;i++){ const a=ring[i], b=ring[(i+1)%ring.length]; const r=_segDistMm(px,py,a.x,a.y,b.x,b.y); if(r.d<best) best=r.d; }
+  return best;
+}
+function _kuchiTryCut(S, D, minDeg){
+  const SF=100, TOL=1.0; // 0.01mm単位の整数でClipperに渡す。点と辺の一致は1mm以内
+  const toPath=(pts)=>pts.map(p=>({X:Math.round(p.x*SF), Y:Math.round(p.y*SF)}));
+  const cl=new ClipperLib.Clipper();
+  cl.AddPath(toPath(S), ClipperLib.PolyType.ptSubject, true);
+  cl.AddPath(toPath(D), ClipperLib.PolyType.ptClip, true);
+  const sol=new ClipperLib.Paths();
+  cl.Execute(ClipperLib.ClipType.ctDifference, sol, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+  if(sol.length!==1) return null; // 全部が重なる(0個)・2つに割れる(2個以上)・穴になる(穴は別のパスとして出る)
+  const R=sol[0].map(p=>({x:p.X/SF, y:p.Y/SF}));
+  if(R.length<3 || R.length>S.length+2) return null;
+  const aS=Math.abs(_kuchiRingArea2(S))/2, aR=Math.abs(_kuchiRingArea2(R))/2;
+  if(aR<50000) return null;                 // 0.05㎡未満の細い残りは作らない
+  if(aS-aR<1000) return null;               // 重なりが0.001㎡未満(接しているだけ)は何もしない
+  if(_ringSelfIntersects(R)) return null;
+  // カットで新しくできた辺 = 結果の辺のうち、Dの輪郭の上にあって、元のSの輪郭の上には無いもの
+  const m=R.length, cutIdx=[];
+  for(let i=0;i<m;i++){
+    const a=R[i], b=R[(i+1)%m], mx=(a.x+b.x)/2, my=(a.y+b.y)/2;
+    const onD=_kuchiDistToRing(a.x,a.y,D)<TOL && _kuchiDistToRing(b.x,b.y,D)<TOL && _kuchiDistToRing(mx,my,D)<TOL;
+    const onS=_kuchiDistToRing(mx,my,S)<TOL && _kuchiDistToRing(a.x,a.y,S)<TOL && _kuchiDistToRing(b.x,b.y,S)<TOL;
+    if(onD && !onS) cutIdx.push(i);
+  }
+  if(!cutIdx.length) return null;
+  // ③ 新しい辺が全部つながっていて、1本の直線の上にあること
+  for(let k=1;k<cutIdx.length;k++) if(cutIdx[k]!==cutIdx[k-1]+1) { // 並びがとびとび(輪の端をまたぐ場合だけ許す)
+    if(!(cutIdx.length>1 && cutIdx[0]===0 && cutIdx[cutIdx.length-1]===m-1)) return null;
+  }
+  const ends=[]; cutIdx.forEach(i=>{ ends.push(R[i]); ends.push(R[(i+1)%m]); });
+  let A=ends[0], B=ends[0], bd=-1;
+  for(const p of ends) for(const q of ends){ const d=Math.hypot(p.x-q.x,p.y-q.y); if(d>bd){ bd=d; A=p; B=q; } }
+  if(bd<TOL) return null;
+  for(const p of ends){ const r=_segDistMm(p.x,p.y,A.x,A.y,B.x,B.y); if(r.d>TOL) return null; } // 折れ曲がっている
+  // ④ 直線の両端の角
+  const sgn=Math.sign(_kuchiRingArea2(R))||1;
+  const angleAt=(pt)=>{
+    let best=null;
+    for(let i=0;i<m;i++){ const v=R[i]; if(Math.hypot(v.x-pt.x,v.y-pt.y)>TOL) continue;
+      const p=R[(i-1+m)%m], n=R[(i+1)%m]; const d1x=v.x-p.x,d1y=v.y-p.y,d2x=n.x-v.x,d2y=n.y-v.y;
+      const turn=Math.atan2(d1x*d2y-d1y*d2x, d1x*d2x+d1y*d2y)*180/Math.PI;
+      const ang=180-sgn*turn; best=(best===null)?ang:Math.min(best,ang); }
+    return best;
+  };
+  const aA=angleAt(A), aB=angleAt(B);
+  if(aA===null||aB===null||aA<minDeg||aB<minDeg) return null;
+  return R;
+}
+function _kuchiTrimFrustums(fs){
+  const out={fs, n:0, names:[]};
+  if(typeof window!=='undefined' && window._kuchibashiTrim===false) return out;
+  if(typeof ClipperLib==='undefined') return out;
+  const minDeg=(typeof window!=='undefined' && typeof window._kuchibashiMinDeg==='number') ? window._kuchibashiMinDeg : 60;
+  const ok=(f)=>f && !f.noSlope && f.color!=='gray' && f.ptsMm && f.ptsMm.length>=3 && !(f.holesMm && f.holesMm.length);
+  const flo=(f)=>f.tl - f.D; // 下端(捨コン込み)。捨コン厚は全図形で同じなので、浅い・深いの比較にそのまま使える
+  const bb=fs.map(f=>{ if(!ok(f)) return null; let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity; f.ptsMm.forEach(p=>{ if(p.x<x0)x0=p.x; if(p.x>x1)x1=p.x; if(p.y<y0)y0=p.y; if(p.y>y1)y1=p.y; }); return {x0,y0,x1,y1}; });
+  const res=fs.slice();
+  for(let i=0;i<fs.length;i++){
+    if(!bb[i]) continue;
+    let cur=fs[i].ptsMm, changed=false;
+    for(let j=0;j<fs.length;j++){
+      if(i===j || !bb[j]) continue;
+      if(!(flo(fs[i]) > flo(fs[j]) + 1)) continue;          // iが浅い・jが深い
+      if(!(fs[j].tl >= fs[i].tl - 1e-6)) continue;           // jの天端がi以上
+      if(bb[i].x1<=bb[j].x0 || bb[j].x1<=bb[i].x0 || bb[i].y1<=bb[j].y0 || bb[j].y1<=bb[i].y0) continue;
+      const r=_kuchiTryCut(cur, fs[j].ptsMm, minDeg);
+      if(r){ cur=r; changed=true; }
+    }
+    if(changed){
+      res[i]={...fs[i], ptsMm:cur, area:Math.abs(_kuchiRingArea2(cur))/2/1e6};
+      out.n++; out.names.push((fs[i].srcIdx!=null && shapes[fs[i].srcIdx]) ? (shapes[fs[i].srcIdx].name||'(無名)') : '(無名)');
+    }
+  }
+  out.fs=res; return out;
+}
 async function runCalc(mode){
   // r075マスター指示: 2D画面で図形を選択したまま3Dイメージへ移動すると選択色が
   // 残ったままになる不具合の修正。3D計算実行時に必ず選択状態をクリアする。
@@ -3704,6 +3798,17 @@ async function runCalc(mode){
     fs = fs.map(f=>({...f, noSlope:(f.color==='purple'), OD:globalOD}));
   }
   if(!fs.length){alert('深さが入力された図形がありません');return;}
+
+  // r167(57回目): クチバシ問題 — 浅い面と深い面が当たる時、条件を満たす組だけ浅い面を2D段階でカット(上の _kuchiTrimFrustums 参照)。鋭角チェックの前に行い、新しくできた頂点も同じ鋭角チェックを通す
+  window._lastKuchiTrim = null;
+  if(mode==='doboku'){
+    const _kt=_kuchiTrimFrustums(fs);
+    window._lastKuchiTrim={n:_kt.n, names:_kt.names};
+    if(_kt.n>0){
+      fs=_kt.fs;
+      toast(`✂ 浅い面を深い面でカットしました(${_kt.n}個・計算用データのみ): ${_kt.names.slice(0,3).join('、')}${_kt.names.length>3?' 他':''}`, 3800);
+    }
+  }
 
   // v0.0010: 法面オブジェクトの鋭角チェック → ダイアログ → 一時カット or 削除
   {
