@@ -1,4 +1,4 @@
-// 57回目(r169): クチバシのカットの安全判定を「新しい角が60°以上」から「新しい頂点の先端が深い面の法面から出ないか」に置き換え、Aが使えない形は深い面の輪郭に沿って切る候補Bを追加(3本形状-2000で切れなかった)。↓以下はr168の説明: クチバシのカットを『2点を結ぶ直線』に拡張(Dの輪郭が折れ曲がる形でも切れる)。クチバシが実際に出る時だけ適用。↓以下はr167の説明: クチバシ問題の対策(2D段階カット)を追加。浅い面と深い面が当たる時、①法面どうし②深い方が天端以上③カットの新辺が直線1本④その両端の角が60°以上⑤残りが0.05㎡以上で自己交差なし、を全部満たした組だけ、浅い面の重なる部分を計算用データから切り落とす(作図データは変えない)。満たさない組は今と完全に同じ。window._kuchibashiTrim=false で無効。戻す先=Voldia_仮FIX_クチバシ導入前_v0192 のZIP(voldia3d.jsはr166)。
+// 57回目(r171): 同じ深さの図形どうしのカットを既定で有効にした(マスター判断)。無効にするには window._kuchibashiSameDepth=false。↓r170の説明: ①クチバシ判定の余裕を50mm→10mmに(3本形状の四角形4の23mmのクチバシが残ったため) ②同じ深さの図形どうしも対象にする試験用スイッチを追加(既定は無効=window._kuchibashiSameDepth=true で有効。3本形状で赤になるため既定にしない) ③切る相手は、常に『いまの形』(切った後の形)を使う。↓以下はr169の説明: クチバシのカットの安全判定を「新しい角が60°以上」から「新しい頂点の先端が深い面の法面から出ないか」に置き換え、Aが使えない形は深い面の輪郭に沿って切る候補Bを追加(3本形状-2000で切れなかった)。↓以下はr168の説明: クチバシのカットを『2点を結ぶ直線』に拡張(Dの輪郭が折れ曲がる形でも切れる)。クチバシが実際に出る時だけ適用。↓以下はr167の説明: クチバシ問題の対策(2D段階カット)を追加。浅い面と深い面が当たる時、①法面どうし②深い方が天端以上③カットの新辺が直線1本④その両端の角が60°以上⑤残りが0.05㎡以上で自己交差なし、を全部満たした組だけ、浅い面の重なる部分を計算用データから切り落とす(作図データは変えない)。満たさない組は今と完全に同じ。window._kuchibashiTrim=false で無効。戻す先=Voldia_仮FIX_クチバシ導入前_v0192 のZIP(voldia3d.jsはr166)。
 // 57回目(r166): 鋭角カットの警告ダイアログ(「法面オブジェクトに鋭角部分(40°以下)が検知されました」)の幅を 440px→540px(画面幅の92%まで)に広げ、「に/鋭」の途中改行が出ないようにした。文言・処理は変更なし。
 // 56回目(r165): 法面の面の整理(_simplifyFrustumManifold)の採用条件に『整理で扇が増えていない』を追加。輪郭の細い段差(20〜70mm)で整理が扇を作り、体積は合っているのに r164 の扇判定で赤(中止)になる誤判定を解消。構造的な扇(これはダメ.vold等)は整理の有無に関係なく残るので、赤判定(r164)は従来どおり。window._simplifyFanGuard=false で旧挙動。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP(voldia3d.js は r164)。
 // r164(55回目): 合体した輪郭の3Dに「扇」(法面が設計の傾きから0.03以上外れ、辺でつながった隣の三角形とも法線が合わない・最大辺500mm以上の三角形=円錐状の縞)が出る形は、個別に戻さず、runCalcの事前判定(_mergeFanRejectGroups)で図形を赤にして中止する(「矩形などに分けて描きなおしてください」)。マスター方針: 無理に作って形・体積を間違えるくらいなら弾く。0.03(≒1.7°)未満は頂点量子化(10mm)のノイズで、見た目にも体積にも影響しないので弾かない。最大辺500mm未満はバケット幅より小さい形として弾かない(鋭角カットのMIN_MM=500と同じ考え方)。扇の判定は _cavityFanDefects(合体した輪郭1個を3D化した結果にだけ使う。ブール演算で切られた面は誤検出するので全体には使わない)。これに伴い、r163の「法面の傾きの外れ(offA)で合体を取りやめる」後付けの採点は外した(adjacent/nested 160シーンは結果不変・乱数198シーンで体積差0.2%以内)。根拠: 乱数の合体図形213個で、扇の外れが0.03以上の23個だけが縞(外れ0.1以上は体積が最大-55%・中央値-1.4%)・0.03未満の53個は無害。個別の図形2032個で扇が出たのは1個だけ(扇は合体輪郭だけの問題)。角問題・やばい系・床クラック・同深さ4図形・重なる2図形は結果不変。同深さ3図形(縞の出るVold)は赤で中止になる。
@@ -3669,11 +3669,11 @@ function _kuchiTryCut(S, D, minDeg, hS, hD){
   const aI=Math.abs(_kuchiRingArea2(I))/2;
   if(aI<1000) return null;                  // 重なりが0.001㎡未満(接しているだけ)は何もしない
   if(aS-aI<50000) return null;              // Sが全部Dの中(または残りが0.05㎡未満)は対象外
-  // Dの法面の外形(天端): マイター結合で hD だけ広げる(+50mmの余裕)
+  // Dの法面の外形(天端): マイター結合で hD だけ広げる(+10mmの余裕)
   const dPath=toPath(D); if(!ClipperLib.Clipper.Orientation(dPath)) dPath.reverse();
   const co=new ClipperLib.ClipperOffset(10, 0.25*SF);
   co.AddPath(dPath, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon);
-  const dOff=new ClipperLib.Paths(); co.Execute(dOff, (hD+50)*SF);
+  const dOff=new ClipperLib.Paths(); co.Execute(dOff, (hD+10)*SF);   // 10mmの余裕(r169までは50mm。四角形4の23mmのクチバシが見逃されたため)
   const insideOff=(x,y)=>{ const pt={X:Math.round(x*SF), Y:Math.round(y*SF)}; for(const path of dOff){ if(ClipperLib.Clipper.PointInPolygon(pt,path)!==0) return true; } return false; };
   // 凸な頂点 i の法面マイター先端が、Dの法面の外形から出るか(出る=クチバシ)。ring の向きは sgn(符号付き面積)
   const tipPokes=(ring,i,sgn)=>{
@@ -3786,27 +3786,31 @@ function _kuchiTrimFrustums(fs){
   if(typeof window!=='undefined' && window._kuchibashiTrim===false) return out;
   if(typeof ClipperLib==='undefined') return out;
   const minDeg=(typeof window!=='undefined' && typeof window._kuchibashiMinDeg==='number') ? window._kuchibashiMinDeg : 30;
+  const sameDepth=!(typeof window!=='undefined' && window._kuchibashiSameDepth===false);   // r171: 同じ深さの図形どうしも対象(既定で有効。window._kuchibashiSameDepth=false で無効)。マスター判断『難しい処理は弾く』: 同深さで切り口が接した合体が不安定(法面が平面にならない扇)になる形は、既存の安全装置(扇の事前判定)が赤で中止する
   let sr=1; try{ sr=getSlopeRatio(); }catch(e){ sr=1; }
   const ok=(f)=>f && !f.noSlope && f.color!=='gray' && f.ptsMm && f.ptsMm.length>=3 && !(f.holesMm && f.holesMm.length);
   const flo=(f)=>f.tl - f.D; // 下端(捨コン込み)。捨コン厚は全図形で同じなので、浅い・深いの比較にそのまま使える
-  const bb=fs.map(f=>{ if(!ok(f)) return null; let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity; f.ptsMm.forEach(p=>{ if(p.x<x0)x0=p.x; if(p.x>x1)x1=p.x; if(p.y<y0)y0=p.y; if(p.y>y1)y1=p.y; }); return {x0,y0,x1,y1}; });
-  const res=fs.slice();
+  const cur=fs.map(f=>ok(f)?f.ptsMm:null);                 // 「いまの形」。切るたびに更新する(切り落とした部分を、後で別の図形のカットの相手として使わない=体積が減らない)
+  const bbOf=(pts)=>{ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity; pts.forEach(p=>{ if(p.x<x0)x0=p.x; if(p.x>x1)x1=p.x; if(p.y<y0)y0=p.y; if(p.y>y1)y1=p.y; }); return {x0,y0,x1,y1}; };
+  const res=fs.slice(); const changed=new Array(fs.length).fill(false);
   for(let i=0;i<fs.length;i++){
-    if(!bb[i]) continue;
-    let cur=fs[i].ptsMm, changed=false;
+    if(!cur[i]) continue;
     for(let j=0;j<fs.length;j++){
-      if(i===j || !bb[j]) continue;
-      if(!(flo(fs[i]) > flo(fs[j]) + 1)) continue;          // iが浅い・jが深い
+      if(i===j || !cur[j]) continue;
+      const dd=flo(fs[i]) - flo(fs[j]);                      // 正=iが浅い
+      if(!(dd > 1 || (sameDepth && Math.abs(dd) <= 1))) continue;   // iが浅い、または(同じ深さも対象なら)同じ深さ
       if(!(fs[j].tl >= fs[i].tl - 1e-6)) continue;           // jの天端がi以上
-      if(bb[i].x1<=bb[j].x0 || bb[j].x1<=bb[i].x0 || bb[i].y1<=bb[j].y0 || bb[j].y1<=bb[i].y0) continue;
+      const bi=bbOf(cur[i]), bj=bbOf(cur[j]);
+      if(bi.x1<=bj.x0 || bj.x1<=bi.x0 || bi.y1<=bj.y0 || bj.y1<=bi.y0) continue;
       const hS=(fs[i].OD||0) + fs[i].D*sr, hD=(fs[j].OD||0) + fs[j].D*sr;   // 天端での法面の水平の広がり
-      const r=_kuchiTryCut(cur, fs[j].ptsMm, minDeg, hS, hD);
-      if(r){ cur=r; changed=true; }
+      const r=_kuchiTryCut(cur[i], cur[j], minDeg, hS, hD);
+      if(r){ cur[i]=r; changed[i]=true; }
     }
-    if(changed){
-      res[i]={...fs[i], ptsMm:cur, area:Math.abs(_kuchiRingArea2(cur))/2/1e6};
-      out.n++; out.names.push((fs[i].srcIdx!=null && shapes[fs[i].srcIdx]) ? (shapes[fs[i].srcIdx].name||'(無名)') : '(無名)');
-    }
+  }
+  for(let i=0;i<fs.length;i++){
+    if(!changed[i]) continue;
+    res[i]={...fs[i], ptsMm:cur[i], area:Math.abs(_kuchiRingArea2(cur[i]))/2/1e6};
+    out.n++; out.names.push((fs[i].srcIdx!=null && shapes[fs[i].srcIdx]) ? (shapes[fs[i].srcIdx].name||'(無名)') : '(無名)');
   }
   out.fs=res; return out;
 }
