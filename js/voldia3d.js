@@ -1,3 +1,4 @@
+// r172(58回目): 同深さ合体の直後に残る「幅ゼロの針(進行方向がほぼ180°逆戻り)」を除去(_removeMergeSpikes。_mergeTouchingSameDepthFrustums の中だけ)。クチバシの切り口の頂点が相手の辺から数ミクロンずれ、合体の輪郭に針が残って法面が扇になり、I3(3本形状・同深さ・四角形3の左端が4384〜4766mm)が赤になっていた件の根本修正。針が無い形は従来と同じ出力。
 // 57回目(r171): 同じ深さの図形どうしのカットを既定で有効にした(マスター判断)。無効にするには window._kuchibashiSameDepth=false。↓r170の説明: ①クチバシ判定の余裕を50mm→10mmに(3本形状の四角形4の23mmのクチバシが残ったため) ②同じ深さの図形どうしも対象にする試験用スイッチを追加(既定は無効=window._kuchibashiSameDepth=true で有効。3本形状で赤になるため既定にしない) ③切る相手は、常に『いまの形』(切った後の形)を使う。↓以下はr169の説明: クチバシのカットの安全判定を「新しい角が60°以上」から「新しい頂点の先端が深い面の法面から出ないか」に置き換え、Aが使えない形は深い面の輪郭に沿って切る候補Bを追加(3本形状-2000で切れなかった)。↓以下はr168の説明: クチバシのカットを『2点を結ぶ直線』に拡張(Dの輪郭が折れ曲がる形でも切れる)。クチバシが実際に出る時だけ適用。↓以下はr167の説明: クチバシ問題の対策(2D段階カット)を追加。浅い面と深い面が当たる時、①法面どうし②深い方が天端以上③カットの新辺が直線1本④その両端の角が60°以上⑤残りが0.05㎡以上で自己交差なし、を全部満たした組だけ、浅い面の重なる部分を計算用データから切り落とす(作図データは変えない)。満たさない組は今と完全に同じ。window._kuchibashiTrim=false で無効。戻す先=Voldia_仮FIX_クチバシ導入前_v0192 のZIP(voldia3d.jsはr166)。
 // 57回目(r166): 鋭角カットの警告ダイアログ(「法面オブジェクトに鋭角部分(40°以下)が検知されました」)の幅を 440px→540px(画面幅の92%まで)に広げ、「に/鋭」の途中改行が出ないようにした。文言・処理は変更なし。
 // 56回目(r165): 法面の面の整理(_simplifyFrustumManifold)の採用条件に『整理で扇が増えていない』を追加。輪郭の細い段差(20〜70mm)で整理が扇を作り、体積は合っているのに r164 の扇判定で赤(中止)になる誤判定を解消。構造的な扇(これはダメ.vold等)は整理の有無に関係なく残るので、赤判定(r164)は従来どおり。window._simplifyFanGuard=false で旧挙動。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP(voldia3d.js は r164)。
@@ -1298,6 +1299,23 @@ function buildShellMesh(frustums, offsetXmm, offsetYmm){
 //         ・2個ずつClipperで合体を試し『ちょうど1つの輪郭(穴なし・角つまみなし)になる』ものだけ繋ぐ。ならなければ何もしない
 //         ・触れ合っていないオブジェクトは配列ごと元のまま(同じオブジェクトを返す)＝既存の形・体積は一切変わらない
 //   限界: 深さが違う隣接オブジェクトは対象外(同じ高さでもオフセット量が違うので、合体してからのオフセットは成り立たない)。
+// r172: 輪郭の「針(スパイク)」除去。頂点qで p→q→r が逆戻りし(曲がり角が180°±0.05°)、rがp-q線分の上にある時、qを取り除く(pからrへ直接つなぐ)。面積は変わらない(幅ゼロ)。
+function _removeMergeSpikes(pts){
+  try{
+    let out = pts.map(p=>({x:p.x,y:p.y})), changed=true, guard=0;
+    while(changed && guard++<50 && out.length>3){
+      changed=false;
+      for(let i=0;i<out.length;i++){
+        const n=out.length, p=out[(i-1+n)%n], q=out[i], r=out[(i+1)%n];
+        const a1x=q.x-p.x,a1y=q.y-p.y,a2x=r.x-q.x,a2y=r.y-q.y, l1=Math.hypot(a1x,a1y), l2=Math.hypot(a2x,a2y);
+        if(l1<1e-6||l2<1e-6) continue;
+        const cr=(a1x*a2y-a1y*a2x)/(l1*l2), dt=(a1x*a2x+a1y*a2y)/(l1*l2);
+        if(dt<0 && Math.abs(cr)<Math.sin(0.05*Math.PI/180)){ out.splice(i,1); changed=true; break; }
+      }
+    }
+    return out;
+  }catch(e){ return pts; }
+}
 function _mergeTouchingSameDepthFrustums(frustums){
   try{
     if(!frustums || frustums.length < 2) return frustums;
@@ -1340,6 +1358,7 @@ function _mergeTouchingSameDepthFrustums(frustums){
         if(!pa) return; // 全体でも1輪郭にならなければ従来どおり
         let pts = pa.map(q => ({x:q.X/SF, y:q.Y/SF}));
         pts = _cleanOutlineMm(pts, _cleanTol()); // r128(47回目): 合体した直後の輪郭にも同じクリーニング(結合部にできた一直線の点・近接点を除く)
+        pts = _removeMergeSpikes(pts); // r172: 合体の直後に残る「幅ゼロの針(進行方向がほぼ180°逆戻り)」を取り除く(切り口の頂点が相手の辺から数ミクロンずれて、辺の一部が針で残るため)
         let ar = 0; for(let i=0;i<pts.length;i++){ const j=(i+1)%pts.length; ar += pts[i].x*pts[j].y - pts[j].x*pts[i].y; }
         const base = frustums[mem[0]];
         const mf = Object.assign({}, base, {
