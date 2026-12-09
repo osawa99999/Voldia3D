@@ -1,3 +1,4 @@
+// r021(58回目): GL蓋の穴(ドーナツ)に蓋をする buildGLHoleLids を、穴の中に「蓋の島(内側ドーナツの口)」がある形(2重ドーナツ)に対応。島は穴あきの蓋の穴にする=内側の口まで蓋をしてしまい、3D_DXF・GLB・LANDXMLで内側ドーナツの上に蓋が重なっていた不具合の修正。島が無い形は従来と同じ出力(全テストVold+H1で3D_DXFのmd5一致を確認)。
 // r020(54回目): LANDXML出力の「小さな三角形を捨てるしきい値」を1e-4→1e-8m²に(捨てた跡にTINの穴が空いていた)。LL_MIN_TRI_AREA_M2 の1か所。
 // r019(54回目): LANDXML出力に床(現状地盤GL=y0の水平面・外接矩形−掘削の穴)を追加(_llAddGroundFloor)。GLB・3D_DXFは無変更。前版=orig/voldia_landlogic_r018.js
 // r018(50回目・修正提案書v002 1A): 測点が0個でもGLB・3D_DXF・LANDXMLを出せるように。原点=仮原点=オブジェクトの左上角(_llResolveOrigin が virtual:true を返し、_oxM/_ozM=0)。出力の中身(三角形・頂点の形)は変えない。前版=orig/voldia_landlogic_r017.js
@@ -114,20 +115,31 @@
         loops.push(loop);
       });
     });
-    // 穴 = GL蓋の三角形と符号が逆の輪郭
+    // 穴 = GL蓋の三角形と符号が逆の輪郭。穴の中に「蓋の島(符号が同じ輪郭)」があれば、その島は穴あきの蓋の"穴"にする
+    //   (2重ドーナツ: 外側ドーナツの穴の中に内側ドーナツの口があるとき、内側の口まで蓋をしてしまっていた)
     const tris = []; let holes = 0;
-    loops.forEach(loop=>{
+    const info = [];
+    loops.forEach((loop,li)=>{
       if(loop.length<3) return;
       let A=0;
       for(let i=0;i<loop.length;i++){ const p=loop[i], q=loop[(i+1)%loop.length]; A += X(p)*Z(q)-X(q)*Z(p); }
       A *= 0.5;
       if(Math.abs(A)<1e-9) return;
-      if(Math.sign(A) === tSign) return;        // 外周(欠けを含む)。蓋は不要
-      const flat=[]; loop.forEach(v=>flat.push(X(v),Z(v)));
-      const tr = earcut(flat, null, 2);
+      info.push({loop, A, isHole: Math.sign(A) !== tSign});
+    });
+    const pip = (px,pz,loop)=>{ let ins=false; for(let i=0,j=loop.length-1;i<loop.length;j=i++){ const xi=X(loop[i]),zi=Z(loop[i]),xj=X(loop[j]),zj=Z(loop[j]); if(((zi>pz)!==(zj>pz)) && (px < (xj-xi)*(pz-zi)/(zj-zi)+xi)) ins=!ins; } return ins; };
+    const inside = (inner, outer)=>{ const os=new Set(outer.loop); let n=0; for(const v of inner.loop){ if(os.has(v)) continue; if(!pip(X(v),Z(v),outer.loop)) return false; n++; } return n>0; };
+    info.forEach(H=>{
+      if(!H.isHole) return;                       // 外周(蓋の外側の輪郭)は蓋不要
+      const inH = info.filter(C=>!C.isHole && C!==H && Math.abs(C.A)<Math.abs(H.A) && inside(C,H));
+      const kids = inH.filter(C=>!inH.some(C2=>C2!==C && Math.abs(C2.A)>Math.abs(C.A) && inside(C,C2)));   // 直下の島だけ
+      const flat=[], hIdx=[], vmap=[];
+      H.loop.forEach(v=>{ flat.push(X(v),Z(v)); vmap.push(v); });
+      kids.forEach(C=>{ hIdx.push(vmap.length); C.loop.forEach(v=>{ flat.push(X(v),Z(v)); vmap.push(v); }); });
+      const tr = earcut(flat, hIdx.length?hIdx:null, 2);
       for(let k=0;k<tr.length;k+=3){
-        let a=loop[tr[k]], b=loop[tr[k+1]], c=loop[tr[k+2]];
-        if(Math.sign(shoe(a,b,c)) !== Math.sign(A)){ const t=b; b=c; c=t; }   // 輪郭と同じ向きに揃える
+        let a=vmap[tr[k]], b=vmap[tr[k+1]], c=vmap[tr[k+2]];
+        if(Math.sign(shoe(a,b,c)) !== Math.sign(H.A)){ const t=b; b=c; c=t; }   // 輪郭と同じ向きに揃える
         tris.push(a,b,c);
       }
       holes++;
