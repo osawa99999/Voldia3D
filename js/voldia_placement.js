@@ -1,3 +1,4 @@
+// 58回目(r163): 配置モードの作業半径入力(テンキー)が、右クリックを離すと消える不具合の修正(r149の「右クリックでダイアログをキャンセル」が、ダイアログを開いた同じ右クリックの“離す”で効いていた)。押した時点でダイアログが開いていなかった場合は、離した時に閉じない。閉じるのは値入力後・もう一度の右クリック・Esc。
 // 54回目(r162): 足場の編集の段数対応。1段=編集ボタンをグレーアウト(開口は消える)・2段=編集で1段だけ抜く・3段以上=従来(2段抜く)。段数を変えると穴が縮む/消える。2段で抜いた箇所は3段にすると2段抜きで現れる。上限は _scfMaxOpenRows 1か所。
 // 53回目: ビューアのひな形を r4 に(書き出したビューアHTMLの最下部に、規約への注意書きを追加。data/voldia_viewer_template.js も r4 に差し替えること)。VIEWER_TEMPLATE_VER_NEED='r4'。
 // r160(52回目・続き2): 「Enterで繰り返し配置」と案内バナー(配置してください/右クリックでキャンセル)を完全な排他表示にした(タイミング頼みの250msポーリングをやめ、バナー変化の瞬間に同期して切り替え)。
@@ -1377,11 +1378,16 @@ window.addEventListener('message', function(ev) {
     if (shown('text-input-ui')) return click('text-btn-cancel');
     return null;
   }
-  let _rcDown = null;
-  window.addEventListener('pointerdown', e => { if (e.button === 2) _rcDown = { x: e.clientX, y: e.clientY }; }, true);
+  let _rcDown = null, _rcDlgWasOpen = false;
+  // r163(58回目・マスター報告): クレーンを右クリックして出す「作業半径入力」(テンキー)が、右ボタンを離すと消える不具合の修正。
+  //   原因=押した時(pointerdown)にテンキーを開き、離した時の contextmenu が「ダイアログが開いている=キャンセル」と判断して閉じていた(右ドラッグで離した時は5px以上動くので対象外→消えなかった)。
+  //   修正=押した時点でダイアログが既に開いていたかを覚えておき、開いていなかった(=この右クリックで開いた)なら、離した時(contextmenu)は閉じない。閉じるのは 値入力後(OK)・もう一度の右クリック・Esc。
+  window.addEventListener('pointerdown', e => { if (e.button === 2) { _rcDown = { x: e.clientX, y: e.clientY }; _rcDlgWasOpen = !!_topDialogCancel(); } }, true); // captureなので、この右クリックでダイアログが開くより前に判定できる
   window.addEventListener('contextmenu', e => {
-    const moved = _rcDown && Math.hypot(e.clientX - _rcDown.x, e.clientY - _rcDown.y) > 5; _rcDown = null;
+    const hadDown = !!_rcDown, wasOpen = _rcDlgWasOpen;
+    const moved = _rcDown && Math.hypot(e.clientX - _rcDown.x, e.clientY - _rcDown.y) > 5; _rcDown = null; _rcDlgWasOpen = false;
     const act = _topDialogCancel(); if (!act || moved) return;
+    if (hadDown && !wasOpen) return; // この右クリックで開いたダイアログは、右ボタンを離しただけでは閉じない
     e.preventDefault(); e.stopPropagation(); act();
   }, true);
   window.addEventListener('keydown', e => {
