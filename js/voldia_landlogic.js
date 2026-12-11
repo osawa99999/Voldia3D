@@ -1,3 +1,4 @@
+// r022(59回目): 出力直前のスリバー除去(js/voldia_sliverfix.js r001)の呼び出しを3か所に追加=GLB(buildAndDownloadLandLogicGLB)・3D_DXF(buildAndDownloadLandLogicDXF)・LANDXML(_llMeshToLandXML内・0.1mm丸めの後)。三角形のつなぎ方だけ直し座標は動かさない。window._sliverFix=false で従来どおり。他は無変更。前版=r021
 // r021(58回目): GL蓋の穴(ドーナツ)に蓋をする buildGLHoleLids を、穴の中に「蓋の島(内側ドーナツの口)」がある形(2重ドーナツ)に対応。島は穴あきの蓋の穴にする=内側の口まで蓋をしてしまい、3D_DXF・GLB・LANDXMLで内側ドーナツの上に蓋が重なっていた不具合の修正。島が無い形は従来と同じ出力(全テストVold+H1で3D_DXFのmd5一致を確認)。
 // r020(54回目): LANDXML出力の「小さな三角形を捨てるしきい値」を1e-4→1e-8m²に(捨てた跡にTINの穴が空いていた)。LL_MIN_TRI_AREA_M2 の1か所。
 // r019(54回目): LANDXML出力に床(現状地盤GL=y0の水平面・外接矩形−掘削の穴)を追加(_llAddGroundFloor)。GLB・3D_DXFは無変更。前版=orig/voldia_landlogic_r018.js
@@ -419,9 +420,10 @@
     if(!m) return false;
     const up = _llOrientUp(m.positions, m.indices);
     console.log('[LAND-LOGIC] GLB: 三角形の向きを上向きにそろえました (反転=' + up.flipped + ' / 垂直面でそのまま=' + up.vertical + ')');
+    const _sfG = window._sliverFixApply ? window._sliverFixApply(m.positions, up.indices, 'GLB') : null;   // r022(59回目): 出力直前のスリバー除去(切り戻し=window._sliverFix=false)
     const glbBytes = encodeMultiGLB([{
-      positions: m.positions,
-      indices: up.indices,
+      positions: _sfG ? _sfG.positions : m.positions,
+      indices: _sfG ? _sfG.indices : up.indices,
       name: 'LandLogic_Test'
     }]);
     const fname = 'VoldiaGLB_' + _llTs() + '.glb';
@@ -439,7 +441,8 @@
     if(!m) return false;
     const up = _llOrientUp(m.positions, m.indices);
     console.log('[LAND-LOGIC] 3D_DXF: 三角形の向きを上向きにそろえました (反転=' + up.flipped + ' / 垂直面でそのまま=' + up.vertical + ')');
-    const r = buildDxf3DFaceText([{ layer: '3D_Earthwork', aci: 5, positions: m.positions, indices: up.indices }]);
+    const _sfD = window._sliverFixApply ? window._sliverFixApply(m.positions, up.indices, '3D_DXF') : null;   // r022(59回目): 出力直前のスリバー除去(切り戻し=window._sliverFix=false)
+    const r = buildDxf3DFaceText([{ layer: '3D_Earthwork', aci: 5, positions: _sfD ? _sfD.positions : m.positions, indices: _sfD ? _sfD.indices : up.indices }]);
     if(!r.faces){ if(typeof toast === 'function') toast('⚠ 出力できる面がありません', 4000); return false; }
     const fname = 'Voldia3D_' + _llTs() + '.DXF';
     _llDownload(new Blob([r.text], {type:'application/dxf'}), fname);
@@ -486,6 +489,8 @@
       faces.push([a, b, c]);
     }
     if(!faces.length) return null;
+    // r022(59回目): 0.1mm丸め・縮退/重複除外のあと(=出力と同じ座標)でスリバー除去。頂点の座標は動かさず三角形のつなぎ方だけ直す(切り戻し=window._sliverFix=false)
+    if(window._sliverFixFaces){ const _sfX = window._sliverFixFaces(verts, faces); if(_sfX){ faces.length = 0; _sfX.faces.forEach(function(f){ faces.push(f); }); } }
     // 未使用頂点を除いて番号を振り直す
     const used = new Set(); faces.forEach(function(f){ used.add(f[0]); used.add(f[1]); used.add(f[2]); });
     const sorted = Array.from(used).sort(function(p, q){ return p - q; });
