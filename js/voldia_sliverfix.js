@@ -1,3 +1,6 @@
+// voldia_sliverfix.js r002(59回目): AIS案(r004)のうち安全で効くものを採用。①GLB/3D_DXFは処理前に同一座標の二重頂点を溶接(辺がつながって見えない誤判定を防ぐ) ②頂点をまとめる時の累積移動を1mm以内に制限(連鎖で頂点が1mm超動くのを防止)
+//   ③辺の付け替え・つぶしでスリバーの枚数が増える操作はしない ④新しい三角形が置き換える三角形と平面上の向き(upAxis軸の符号)を変える操作はしない(急斜面での裏返り防止)。
+//   不採用: 入口で全三角形を上向きに反転する整理・垂直面の自動除外(DXF/GLBの正当な壁を消して穴にする恐れ。LANDXMLの垂直面は _llMeshToLandXML が件数だけ記録して残す仕様のまま)。
 // voldia_sliverfix.js r001(59回目): 土量計算(Land Logic)の出力 3D_DXF・GLB・LANDXML の直前に挟む「スリバー(高さ1mm未満の細い三角形)除去」の共通部品。
 //   目的: 幅0.000007m(7μm)のような細い三角形が出力に残る問題の解消。重機MGが誤認するTINは商品にならない(マスターの最終目標=LANDXML)。
 //   方式: ★頂点の座標は一切動かさない。三角形の「つなぎ方」だけを直す=XMLの0.1mm格子の上に乗ったまま直る(丸め直しで新しいスリバーが出ない)。
@@ -16,12 +19,14 @@
   function _enabled(){ return window._sliverFix !== false; }
 
   // P: x,y,z が連続した配列(Float32Array可・変更しない)。faces: [[a,b,c],...](0始まり)。戻り: {faces, stats}
-  function fixFaces(P, faces, tol){
+  function fixFaces(P, faces, tol, opts){
+    const upAxis = (opts && opts.upAxis === 1) ? 1 : 2;
     const nV = P.length / 3, K = nV + 1;
     const tris = faces.map(function(f){ return [f[0], f[1], f[2]]; });
     const emap = new Map();                 // 辺(小,大) → 三角形番号の配列
     const vt = new Array(nV);               // 頂点 → 三角形番号のSet
-    for(let i = 0; i < nV; i++) vt[i] = new Set();
+    const mergedFrom = new Array(nV);        // 頂点に吸収された元の頂点(累積移動の制限用)
+    for(let i = 0; i < nV; i++){ vt[i] = new Set(); mergedFrom[i] = [i]; }
     const ek = function(u, v){ return u < v ? u * K + v : v * K + u; };
     function addT(i){
       const t = tris[i];
@@ -53,6 +58,8 @@
       const L = Math.max(len(a, b), len(b, c), len(c, a));
       return L > 0 ? area2 / L : 0;
     }
+    function czOf(a, b, c){ return cross(a, b, c)[upAxis]; }
+    function sameSide(cOld, a, b, c){ const cn = czOf(a, b, c); return Math.abs(cOld) < 1e-12 || cn * cOld > 0; }   // 平面上の向きが変わらない
     function unitN(a, b, c){ const n = cross(a, b, c), l = Math.sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2]); return l > 0 ? [n[0]/l, n[1]/l, n[2]/l] : null; }
     function dotOK(n1, n2){ return !!(n1 && n2) && (n1[0]*n2[0] + n1[1]*n2[1] + n1[2]*n2[2]) >= 0.3; }
     function nbrs(x){ const s = new Set(); vt[x].forEach(function(j){ const t = tris[j]; for(let k = 0; k < 3; k++) if(t[k] !== x) s.add(t[k]); }); return s; }
@@ -79,17 +86,25 @@
       if(bu && bv && S.length === 2) return false;                      // 縁の2点を内側の辺でつなぐと縁が閉じてしまう
       let keep, move;
       if(bu && !bv){ keep = u; move = v; } else if(bv && !bu){ keep = v; move = u; } else { keep = vt[u].size >= vt[v].size ? u : v; move = keep === u ? v : u; }
-      const SS = new Set(S), repl = [];
+      let maxD = 0; mergedFrom[move].forEach(function(w){ const d = len(w, keep); if(d > maxD) maxD = d; });
+      if(maxD > tol) return false;                                      // 累積移動が許容(1mm)を超えるつぶしはしない
+      const SS = new Set(S), repl = []; let badB = 0, badA = 0;
+      S.forEach(function(j){ const q = tris[j]; if(hOf(q[0], q[1], q[2]) < tol) badB++; });
       for(const j of vt[move]){
         if(SS.has(j)) continue;
         const o = tris[j], nw = o.map(function(x){ return x === move ? keep : x; });
         if(new Set(nw).size < 3) return false;
         if(!dotOK(unitN(o[0], o[1], o[2]), unitN(nw[0], nw[1], nw[2]))) return false;   // 向きが大きく変わる(折り返し)はしない
+        if(!sameSide(czOf(o[0], o[1], o[2]), nw[0], nw[1], nw[2])) return false;        // 平面上の向きが変わる(裏返る)つぶしはしない
+        if(hOf(o[0], o[1], o[2]) < tol) badB++;
+        if(hOf(nw[0], nw[1], nw[2]) < tol) badA++;
         repl.push([j, nw]);
       }
+      if(badA > badB) return false;                                     // スリバーが増えるつぶしはしない
       S.forEach(function(j){ delT(j); });
       repl.forEach(function(r){ delT(r[0]); tris[r[0]] = r[1]; addT(r[0]); });
-      st.collapse++; const mv = len(u, v); if(mv > st.maxMoveM) st.maxMoveM = mv;
+      mergedFrom[move].forEach(function(w){ mergedFrom[keep].push(w); }); mergedFrom[move] = [];
+      st.collapse++; if(maxD > st.maxMoveM) st.maxMoveM = maxD;
       return true;
     }
 
@@ -104,7 +119,10 @@
       const p = nt[kk], q2 = nt[(kk + 1) % 3], x = nt[(kk + 2) % 3];
       if(x === m || emap.has(ek(m, x))) return false;                        // 新しい辺(m,x)が既にある=重なるのでしない
       const A = [p, m, x], B = [m, q2, x];
-      if(Math.min(hOf(A[0], A[1], A[2]), hOf(B[0], B[1], B[2])) <= h) return false;   // 良くならないなら付け替えない
+      const hA = hOf(A[0], A[1], A[2]), hB = hOf(B[0], B[1], B[2]), hn = hOf(nt[0], nt[1], nt[2]);
+      if(Math.min(hA, hB) <= h) return false;                                          // 良くならないなら付け替えない
+      if(((hA < tol) ? 1 : 0) + ((hB < tol) ? 1 : 0) > ((h < tol) ? 1 : 0) + ((hn < tol) ? 1 : 0)) return false;   // スリバーが増える付け替えはしない
+      { const cn = czOf(nt[0], nt[1], nt[2]); if(!sameSide(cn, A[0], A[1], A[2]) || !sameSide(cn, B[0], B[1], B[2])) return false; }   // 平面上の向きが変わる(裏返る)付け替えはしない
       const n0 = unitN(nt[0], nt[1], nt[2]);
       if(!dotOK(n0, unitN(A[0], A[1], A[2])) || !dotOK(n0, unitN(B[0], B[1], B[2]))) return false;
       delT(i); delT(j); tris[i] = A; addT(i); tris[j] = B; addT(j);
@@ -141,12 +159,18 @@
   window._sliverFixApply = function(positions, indices, label){
     if(!_enabled()) return null;
     try{
+      const nV0 = Math.floor(positions.length / 3), vmap = new Map(), wp = [], remap = new Uint32Array(nV0);
+      for(let i = 0; i < nV0; i++){   // 同一座標の二重頂点を溶接(-0を0にそろえてから)
+        const x = positions[i*3] || 0, y = positions[i*3+1] || 0, z = positions[i*3+2] || 0, key = x + ',' + y + ',' + z;
+        let id = vmap.get(key); if(id === undefined){ id = wp.length / 3; vmap.set(key, id); wp.push(x, y, z); } remap[i] = id;
+      }
+      const positionsW = new Float64Array(wp);
       const nT = Math.floor(indices.length / 3), faces = new Array(nT);
-      for(let i = 0; i < nT; i++) faces[i] = [indices[i*3], indices[i*3+1], indices[i*3+2]];
-      const r = fixFaces(positions, faces, _tolM());
+      for(let i = 0; i < nT; i++) faces[i] = [remap[indices[i*3]], remap[indices[i*3+1]], remap[indices[i*3+2]]];
+      const r = fixFaces(positionsW, faces, _tolM(), { upAxis: 1 });
       if(!r.changed){ console.log('[SLIVER-FIX] ' + label + ': スリバーなし(三角形' + nT + ')'); return null; }
       const used = new Map(), np = [], ni = new Uint32Array(r.faces.length * 3);
-      r.faces.forEach(function(f, fi){ for(let k = 0; k < 3; k++){ const o = f[k]; let id = used.get(o); if(id === undefined){ id = used.size; used.set(o, id); np.push(positions[o*3], positions[o*3+1], positions[o*3+2]); } ni[fi*3+k] = id; } });
+      r.faces.forEach(function(f, fi){ for(let k = 0; k < 3; k++){ const o = f[k]; let id = used.get(o); if(id === undefined){ id = used.size; used.set(o, id); np.push(positionsW[o*3], positionsW[o*3+1], positionsW[o*3+2]); } ni[fi*3+k] = id; } });
       _log(label, r.stats, nT, r.faces.length);
       window._lastSliverFixStats = r.stats;
       return { positions: new Float32Array(np), indices: ni, stats: r.stats };
@@ -160,7 +184,7 @@
       const P = new Float64Array(verts.length * 3);
       for(let i = 0; i < verts.length; i++){ P[i*3] = verts[i].e; P[i*3+1] = verts[i].n; P[i*3+2] = verts[i].z; }
       const f0 = faces.map(function(f){ return [f[0] - 1, f[1] - 1, f[2] - 1]; });
-      const r = fixFaces(P, f0, _tolM());
+      const r = fixFaces(P, f0, _tolM(), { upAxis: 2 });
       if(!r.changed){ console.log('[SLIVER-FIX] LANDXML: スリバーなし(三角形' + faces.length + ')'); return null; }
       _log('LANDXML', r.stats, faces.length, r.faces.length);
       window._lastSliverFixStats = r.stats;
