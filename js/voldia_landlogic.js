@@ -1,3 +1,5 @@
+// r024(59回目): LANDXMLの床の外枠を、出力メッシュの外接矩形から四方へ5m広げる(穴の縁と外枠の間が最も狭い所で5m=バックホーが床(0レベル)を確認する余裕。マスター依頼)。window._llFloorMarginM=0で従来の外接矩形ぴったり。前版=r023
+// r023(59回目): LANDXMLの床(_llAddGroundFloor)で、earcutが「ほぼ一直線の縁の頂点」に作る面積ほぼ0の細い耳(高さ<5e-5m)を先に捨てる(T字の解消が同じ辺を二重に覆い、縁の辺を3枚が共有+スリバーが残っていた=F1・H1)。床の範囲・高さ・面積は変わらない。window._llFloorEarFix=false で従来どおり。前版=r022
 // r022(59回目): 出力直前のスリバー除去(js/voldia_sliverfix.js r001)の呼び出しを3か所に追加=GLB(buildAndDownloadLandLogicGLB)・3D_DXF(buildAndDownloadLandLogicDXF)・LANDXML(_llMeshToLandXML内・0.1mm丸めの後)。三角形のつなぎ方だけ直し座標は動かさない。window._sliverFix=false で従来どおり。他は無変更。前版=r021
 // r021(58回目): GL蓋の穴(ドーナツ)に蓋をする buildGLHoleLids を、穴の中に「蓋の島(内側ドーナツの口)」がある形(2重ドーナツ)に対応。島は穴あきの蓋の穴にする=内側の口まで蓋をしてしまい、3D_DXF・GLB・LANDXMLで内側ドーナツの上に蓋が重なっていた不具合の修正。島が無い形は従来と同じ出力(全テストVold+H1で3D_DXFのmd5一致を確認)。
 // r020(54回目): LANDXML出力の「小さな三角形を捨てるしきい値」を1e-4→1e-8m²に(捨てた跡にTINの穴が空いていた)。LL_MIN_TRI_AREA_M2 の1か所。
@@ -605,11 +607,28 @@
     });
     if(!rings.length) return null;
     // 外周(外接矩形) + 穴(縁の輪) → earcut
-    const flat = [minE, minN, maxE, minN, maxE, maxN, minE, maxN], holeStarts = [], ringV = [];
+    const FM = (typeof window._llFloorMarginM === 'number' && window._llFloorMarginM >= 0) ? window._llFloorMarginM : 5;   // r024(59回目): 床の外枠を出力メッシュの外接矩形から四方へ5m広げる(バックホーが0レベル=床を確認する余裕。縁との間が最も狭い所で5m)。0で従来どおり(window._llFloorMarginM=0)
+    const rE0 = minE - FM, rE1 = maxE + FM, rN0 = minN - FM, rN1 = maxN + FM;
+    const flat = [rE0, rN0, rE1, rN0, rE1, rN1, rE0, rN1], holeStarts = [], ringV = [];
     const refs = [null, null, null, null];                             // 床の頂点の元の座標(外周4角は新規)
     rings.forEach(function(r){ holeStarts.push(flat.length / 2); r.forEach(function(v){ flat.push(vE[v], vN[v]); refs.push(v); }); });
     let tris = earcut(flat, holeStarts, 2);
     if(!tris.length) return null;
+    // r023(59回目): earcutは「ほぼ一直線(高さ<0.05mm)だが完全な一直線ではない」縁の頂点に、面積ほぼ0の細い耳(a,途中の点,b)を作る。
+    //   この耳をそのまま残すと、次のT字の解消(途中の頂点を辺の上とみなして張り直す)が同じ辺をもう一度覆い、縁の辺を3枚の三角形が共有(非多様体)してスリバーも残る(F1・H1で再現)。
+    //   → 先に耳を捨てる。耳は面積ほぼ0(高さ<T字の解消と同じ5e-5m)なので床の形・面積は変わらず、辺の上の頂点はT字の解消が正しくつなぐ。切り戻し=window._llFloorEarFix=false
+    if(window._llFloorEarFix !== false){
+      const EAR_TOL = 5e-5; let dropped = 0; const kept = [];
+      for(let i = 0; i < tris.length; i += 3){
+        const a = tris[i], b = tris[i+1], c = tris[i+2];
+        const ax = flat[a*2], ay = flat[a*2+1], bx = flat[b*2], by = flat[b*2+1], cx = flat[c*2], cy = flat[c*2+1];
+        const cr = Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay));
+        const L = Math.max(Math.hypot(bx - ax, by - ay), Math.hypot(cx - bx, cy - by), Math.hypot(ax - cx, ay - cy));
+        if(L > 0 && cr / L < EAR_TOL && a >= 4 && b >= 4 && c >= 4){ dropped++; continue; }
+        kept.push(a, b, c);
+      }
+      if(dropped){ console.log('[LAND-LOGIC] 床: 面積ほぼ0の細い耳' + dropped + '枚を捨てました(縁がほぼ一直線の所)'); tris = kept; }
+    }
     // T字の解消: earcutは一直線に並ぶ縁の頂点(壁の天端の途中の点)を捨てて、その上をまたぐ辺の三角形を作る。壁側にはその頂点があるので辺がつながらない
     //   (同じ高さ・一直線上なので面としては同じだが、TINの辺がそろわない)。辺の途中に縁の頂点がある三角形だけ、重心を足して全周を扇に張り直す(床は水平なので重心も高さ0)。
     {
@@ -651,7 +670,7 @@
     let holeArea = 0; rings.forEach(function(r){ const pts = []; r.forEach(function(v){ pts.push(vE[v], vN[v]); }); holeArea += shoelace(pts); });
     let triArea = 0;
     for(let i = 0; i < tris.length; i += 3){ const a = tris[i]*2, b = tris[i+1]*2, c = tris[i+2]*2; triArea += Math.abs((flat[b]-flat[a])*(flat[c+1]-flat[a+1]) - (flat[c]-flat[a])*(flat[b+1]-flat[a+1])) / 2; }
-    const expect = (maxE - minE) * (maxN - minN) - holeArea;
+    const expect = (rE1 - rE0) * (rN1 - rN0) - holeArea;
     if(Math.abs(triArea - expect) > Math.max(1e-6, expect * 1e-6)) console.warn('[LAND-LOGIC] 床: 面積が合いません 三角形の合計=' + triArea.toFixed(4) + ' 期待=' + expect.toFixed(4) + '(m²)。穴の縁が重なっている可能性があります');
     // 出力メッシュ(x=E, y=0, z=-N)。縁の頂点は元の頂点の座標をそのまま使う
     const n = flat.length / 2, outPos = new Float32Array(n * 3);
