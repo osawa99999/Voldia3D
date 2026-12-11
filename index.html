@@ -2,6 +2,7 @@
 <!-- v0197(57回目): 3D(js/voldia3d.js r171)=同じ深さの図形どうしのクチバシカットを既定で有効に(マスター判断)。このHTMLは版表示のみ更新(v0196→v0197)。 -->
 <!-- v0198(58回目): ①起動画面(#drop-hint)をクリックしてもファイル選択が開かない不具合の修正=#drop-hint の z-index を 10→11。原因=56回目A3で #draw-cv が「PDFの大きさ」から「画面いっぱい」のcanvasになり、同じz-index:10でDOM上あとの #draw-cv が起動画面の真上を覆ってクリックが届かなかった(ドロップはdocument全体で受けるので影響なし)。②js/voldia_landlogic.js r021(2重ドーナツの蓋)。版表示 v0197→v0198。 -->
 <!-- v0199(58回目): js/voldia3d.js r172=同深さ合体の直後に残る「幅ゼロの針」を除去(I3 3本形状・同深さが赤になる件の根本修正)。版表示 v0198→v0199。 -->
+<!-- v0201(59回目): js/voldia_sliverfix.js r001 を追加+js/voldia_landlogic.js r022=土量計算の出力(3D_DXF・GLB・LANDXML)の直前に、高さ1mm未満のスリバー(細い三角形)を除去する1段を挟む(座標は動かさず三角形のつなぎ方だけ直す)。window._sliverFix=false で従来どおり。このscript行を消しても従来に戻る。版表示 v0200→v0201。 -->
 <!-- v0200(58回目): js/voldia_quant0.js r001 を追加=3D生成(3Dイメージ・GLB出力・データ出力)の頂点量子化を0にして、3D DXF/LandXMLと同じ作り方にする(GLBと3D DXFの面数差・扇の対策。window._quant0For3D=false で従来どおり。このscript行を消しても従来に戻る)。版表示 v0199→v0200。 -->
 <!-- v0196(57回目): 3D(js/voldia3d.js r170)=クチバシ判定の余裕を10mmに(同じ深さの図形どうしを対象にする試験用スイッチは既定で無効)。このHTMLは版表示のみ更新(v0195→v0196)。 -->
 <!-- v0195(57回目): 3D(js/voldia3d.js r169)=クチバシのカットの安全判定を「先端が深い面の法面から出るか」に置き換え、候補B(深い面の輪郭に沿って切る)を追加。このHTMLは版表示のみ更新(v0194→v0195)。 -->
@@ -605,7 +606,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0200</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0201</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
@@ -1590,6 +1591,7 @@ In addition, if you combine or link compiled forms of this Software with softwar
 <!-- r125(37回目): Land Logic(Shift+L)の読み込みタグが無く、リスナーが一度も登録されていなかったため追加。voldia3d.js/voldia_export.jsより後に読み込む -->
 <script src="js/voldia_landlogic.js"></script>
 <script src="js/voldia_quant0.js"></script>
+<script src="js/voldia_sliverfix.js"></script>
 
 <!-- ClipperLib は冒頭の inline scriptに含まれています -->
 
