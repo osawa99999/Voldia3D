@@ -1,3 +1,4 @@
+// r(59回目・続き): 3Dモードの名称変更=通常計算→躯体形状・土量計算→根切形状(画面に出る文言のみ。内部名normal/dobokuとコメント・コンソールログは従来のまま)。既定の作成方法を躯体形状にし、選んだ方式をlocalStorageに保存。
 // 56回目(A3・仮): 2D作図面(draw-cv)を「固定解像度ラスタをCSSで拡大」から「画面サイズcanvasにベクターで毎回描き直す」方式へ変更(拡大した時の境界のにじみ=幅が拡大率と同じ、を解消)。sizeDrawCv()・ResizeObserver・redraw冒頭のsetTransform。作図エリア40%余白(DRAW_MARGIN_RATIO/_dcOffX)は廃止(画面全体に作図可)。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP。
 // 53回目(議題E): ロック付きPDFを完全ブロックに変更(_pdfLockInfo/_showLockedPdfBlock。loadPDFで、状態を変える前に判定)。
 // 53回目(議題D): PDF描画の極細線の最低線幅 PDF_MIN_LINE_PT=0.6pt(確定。Arecalのminproxy 0.8ptと、無しの間で好みを聞いて決定。renderPage内のstroke差し替え)。テスト用スライダーは撤去済み。
@@ -417,7 +418,7 @@ function _syncYamadomeBtn(){
   const yb=document.getElementById('yamadome-btn'); if(!yb) return;
   yb.disabled=false; yb.style.opacity='';
   if(yamadome){ yb.textContent='🗑 山留削除'; yb.title='設置済みの山留を削除します(山留は1つしか配置できません)'; yb.classList.add('yama-del'); }
-  else { yb.textContent='🏗 山留'; yb.title='仮想山留を1つ配置（土量計算でクリップ）'; yb.classList.remove('yama-del'); }
+  else { yb.textContent='🏗 山留'; yb.title='仮想山留を1つ配置（根切形状でクリップ）'; yb.classList.remove('yama-del'); }
 }
 window._syncYamadomeBtn=_syncYamadomeBtn;
 function redo(){
@@ -1639,11 +1640,13 @@ function _mmSetup(id){
 //  「3Dイメージ」ボタン → このダイアログ → 「作図開始」で showCalcModal() + runCalc(mode)。
 //  入力欄(gl-offset-mm / conc-thick / global-overdig / .slope-ang-btn)は旧3D右UIからid据え置きで移設したので、
 //  runCalc・各export・.vold保存復元は従来のまま同じ要素を読む。ここは「見せ方」と「方式の選択」だけを担当する。
-//  作成方法(window._genMode: 'normal'|'doboku'、既定'doboku')は.voldのcalcMode(voldia_export.js)に保存・復元する。
+//  作成方法(window._genMode: 'normal'=躯体形状|'doboku'=根切形状、既定は躯体形状)は.voldのcalcMode(voldia_export.js)に保存・復元し、最後に選んだ方式はlocalStorage('voldia_genMode')にも保存する(59回目)。
 //  捨コン+砕石・余掘り・法面角度は土量計算でのみ使われるため、通常計算の時はグレーアウト+disabled(値は保持)。
 //  ※GLは通常計算でも使う(配置モードへ渡すオブジェクトの高さをGL分ずらす。voldia_export.js buildNormalCalcPlacementGLB)ので常時有効。
 // ================================================================
-window._genMode = 'doboku';
+// r(59回目): 既定を躯体形状(normal)に変更。ユーザーが選んだ作成方法は localStorage('voldia_genMode')に保存し、次回起動時に復元する(.voldのcalcModeへの保存・復元は従来どおり)。
+window._genMode = (function(){ try{ const v=localStorage.getItem('voldia_genMode'); if(v==='normal'||v==='doboku') return v; }catch(e){} return 'normal'; })();
+function _gmSaveMode(m){ try{ localStorage.setItem('voldia_genMode', m); }catch(e){} }
 const _GM_TIPS={
   'mode-normal':'オブジェクトを設定した天端/下端の値で\n３D化して表示します',
   'mode-doboku':'オブジェクトの形状に各種値を加え、想定される\n根切形状を３Dで表示します',
@@ -1700,8 +1703,8 @@ function _gmHideTip(){
 function _gmInit(){
   if(_gmInited)return;_gmInited=true;
   _mmSetup('conc-thick');_mmSetup('global-overdig'); // r048: 負の値不可・桁区切り
-  _gmEl('gm-mode-normal').addEventListener('click',()=>_gmApplyMode('normal'));
-  _gmEl('gm-mode-doboku').addEventListener('click',()=>_gmApplyMode('doboku'));
+  _gmEl('gm-mode-normal').addEventListener('click',()=>{ _gmApplyMode('normal'); _gmSaveMode('normal'); });
+  _gmEl('gm-mode-doboku').addEventListener('click',()=>{ _gmApplyMode('doboku'); _gmSaveMode('doboku'); });
   _gmEl('gm-back').addEventListener('click',()=>{_gmEl('gm-overlay').style.display='none';_gmHideTip();}); // 2D画面へ戻る
   // 47回目: 3D生成方法ダイアログで右クリック=戻る(キャンセル)。既定の右クリックメニューは出さない
   _gmEl('gm-overlay').addEventListener('contextmenu',e=>{e.preventDefault();_gmEl('gm-back').click();});
@@ -1917,7 +1920,7 @@ function backToGenDialog(){
 }
 function showGenDialog(){
   _gmInit();
-  _gmApplyMode(window._genMode); // .vold読込・前回の選択を反映(未設定なら土量計算)
+  _gmApplyMode(window._genMode); // .vold読込・前回の選択を反映(未設定なら躯体形状)
   _gmHideTip();
   _gmEl('gm-overlay').style.display='flex';
 }
@@ -1928,7 +1931,7 @@ function _gmStart(){
   _gmEl('gm-overlay').style.display='none';_gmHideTip();
   showCalcModal(); // 3Dイメージ画面を開く(従来と同じ。内部でresetCalcToSelect→initThree_preview)
   const sub=_gmEl('calc-hd-sub');
-  if(sub)sub.textContent='作成方法: '+(mode==='normal'?'通常計算':'土量計算');
+  if(sub)sub.textContent='作成方法: '+(mode==='normal'?'躯体形状':'根切形状');
   // モーダルがレイアウトされてから計算を始める(従来は人がボタンを押す時点で必ず済んでいた)。runCalc側も開始時に2フレーム待つ。
   requestAnimationFrame(()=>requestAnimationFrame(()=>{
     Promise.resolve(runCalc(mode)).catch(err=>{console.error('[3D生成] runCalcで例外:',err);});
@@ -3235,10 +3238,10 @@ function updSidebar(){
       sh.color=_newColor;
       // 6B(2026-08-28 引継ぎ18回目→26回目セッションで紫に移設): 紫に変更するたびに
       // 毎回、土量計算時の挙動(垂直面になること)をtoastで案内する
-      if(sh.color==='purple') toast('🟪 紫色に設定したオブジェクトは、土量計算時に法面角度を無視して"垂直"となります', 3200, 'large');
+      if(sh.color==='purple') toast('🟪 紫色に設定したオブジェクトは、根切形状で法面角度を無視して"垂直"となります', 3200, 'large');
       // 26回目セッション新規: グレーは「既存躯体」機能(体積・土量計算から除外)の
       // トリガー色として再定義。設定するたびに毎回toastで案内する
-      if(sh.color==='gray') toast('グレー色に設定したオブジェクトは、土量計算時に既存躯体として扱われます', 3200, 'graystruct'); // r053: 先頭の「Voldia2Dで」を削除(マスター指示)
+      if(sh.color==='gray') toast('グレー色に設定したオブジェクトは、根切形状では既存躯体として扱われます', 3200, 'graystruct'); // r053: 先頭の「Voldia2Dで」を削除(マスター指示)
       // r020: 自己交差検出による赤表示はあくまで警告であって、計算に進めない
       // 制約自体は次回計算時に改めて判定される。「間違って土量計算を押して
       // しまい赤くなったが直せない」という詰みを避けるため、手動で色を
@@ -3325,7 +3328,7 @@ function updSidebar(){
         <span style="font-size:.62em;color:#999;white-space:nowrap;flex-shrink:0;">下端</span>
         <input type="text" class="depth-inp" data-idx="${idx}" data-key="depthBeam"
           value="${sh.color==='gray' ? '\u221e' : fmtSigned(parseInt(botVal)||(-1800),true)}"
-          ${sh.color==='gray' ? `data-gray-inf="1" title="既存躯体: 土量計算(3Dイメージ)では、下端が最深の掘削底まで延長されます(描いた下端: ${fmtSigned(parseInt(botVal)||(-1800))})。クリックで描いた下端の値を編集できます"` : ''}
+          ${sh.color==='gray' ? `data-gray-inf="1" title="既存躯体: 根切形状(3Dイメージ)では、下端が最深の掘削底まで延長されます(描いた下端: ${fmtSigned(parseInt(botVal)||(-1800))})。クリックで描いた下端の値を編集できます"` : ''}
           style="width:38px;flex-shrink:0;background:#1a1a2e;color:#e0e0e0;border:1px solid #2a2a3e;border-radius:3px;padding:1px 3px;font-size:.72em;text-align:right;font-family:'Consolas',monospace;">
       </div>`;
 
@@ -3603,9 +3606,9 @@ function cycleDrawColor(){
   // トーストを続けて呼ぶと即座に上書きされて警告が一瞬で消えてしまうバグがあった
   // (マスター報告で発覚)。紫/グレー時は汎用トーストを出さず警告のみに一本化する。
   if(currentToolColor==='purple'){
-    toast('🟪 紫色に設定したオブジェクトは、土量計算時に法面角度を無視して"垂直"となります', 3200, 'large');
+    toast('🟪 紫色に設定したオブジェクトは、根切形状で法面角度を無視して"垂直"となります', 3200, 'large');
   } else if(currentToolColor==='gray'){
-    toast('グレー色に設定したオブジェクトは、土量計算時に既存躯体として扱われます', 3200, 'graystruct'); // r053: 先頭の「Voldia2Dで」を削除(マスター指示)
+    toast('グレー色に設定したオブジェクトは、根切形状では既存躯体として扱われます', 3200, 'graystruct'); // r053: 先頭の「Voldia2Dで」を削除(マスター指示)
   } else {
     // ボタン自体の色は変えない（ON/OFF状態のみ）
     toast(`🎨 描画色: ${col.label}`);

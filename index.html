@@ -2,6 +2,9 @@
 <!-- v0197(57回目): 3D(js/voldia3d.js r171)=同じ深さの図形どうしのクチバシカットを既定で有効に(マスター判断)。このHTMLは版表示のみ更新(v0196→v0197)。 -->
 <!-- v0198(58回目): ①起動画面(#drop-hint)をクリックしてもファイル選択が開かない不具合の修正=#drop-hint の z-index を 10→11。原因=56回目A3で #draw-cv が「PDFの大きさ」から「画面いっぱい」のcanvasになり、同じz-index:10でDOM上あとの #draw-cv が起動画面の真上を覆ってクリックが届かなかった(ドロップはdocument全体で受けるので影響なし)。②js/voldia_landlogic.js r021(2重ドーナツの蓋)。版表示 v0197→v0198。 -->
 <!-- v0199(58回目): js/voldia3d.js r172=同深さ合体の直後に残る「幅ゼロの針」を除去(I3 3本形状・同深さが赤になる件の根本修正)。版表示 v0198→v0199。 -->
+<!-- v0204(59回目): 3Dモードの名称変更=通常計算→躯体形状・土量計算→根切形状(画面に出る文言のみ=3D生成方法ダイアログのボタンと説明・トースト・ツールチップ・作成方法の表示。内部名・コメント・コンソールログは従来のまま)。既定の作成方法を躯体形状にし、選んだ方式を localStorage(voldia_genMode)に保存して次回起動時に復元(.voldのcalcMode保存は従来どおり・calcModeが無い旧ファイルも躯体形状)。js/voldia_main.js・js/voldia3d.js・js/voldia_export.js。版表示 v0203→v0204。 -->
+<!-- v0203(59回目): js/voldia3d.js r174=垂直(紫・グレー=noSlope)の余掘り輪郭のミター限界 1.5→3(内角約84°未満の角で余掘りが不足していた不具合の修正)。版表示 v0202→v0203。 -->
+<!-- v0202(59回目): js/voldia3d.js r173=完全内蔵オブジェクトの省略(検討A。浅い図形が深い図形の中に完全に入る時は計算対象から外す・土量計算のみ・window._enclosedDrop=false で無効)。版表示 v0201→v0202。 -->
 <!-- v0201(59回目): js/voldia_sliverfix.js r001 を追加+js/voldia_landlogic.js r022=土量計算の出力(3D_DXF・GLB・LANDXML)の直前に、高さ1mm未満のスリバー(細い三角形)を除去する1段を挟む(座標は動かさず三角形のつなぎ方だけ直す)。window._sliverFix=false で従来どおり。このscript行を消しても従来に戻る。版表示 v0200→v0201。 landlogic r024=LANDXMLの床の外枠を四方へ5m広げる(window._llFloorMarginM=0で従来) / voldia_sliverfix r002=AIS案から安全な4点を採用 / landlogic r023=LANDXMLの床で縁がほぼ一直線の所にできる面積ほぼ0の細い耳を捨てる(window._llFloorEarFix=false で従来どおり)。 -->
 <!-- v0200(58回目): js/voldia_quant0.js r001 を追加=3D生成(3Dイメージ・GLB出力・データ出力)の頂点量子化を0にして、3D DXF/LandXMLと同じ作り方にする(GLBと3D DXFの面数差・扇の対策。window._quant0For3D=false で従来どおり。このscript行を消しても従来に戻る)。版表示 v0199→v0200。 -->
 <!-- v0196(57回目): 3D(js/voldia3d.js r170)=クチバシ判定の余裕を10mmに(同じ深さの図形どうしを対象にする試験用スイッチは既定で無効)。このHTMLは版表示のみ更新(v0195→v0196)。 -->
@@ -606,7 +609,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0201</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0204</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
@@ -743,7 +746,7 @@ D&D or クリックでロードしてください</p>
       <div class="bgrp">
         <button id="rect-btn">□ 四角形</button>
         <button id="poly-btn">🔵 多角形</button>
-        <button id="yamadome-btn" title="仮想山留を1つ配置（土量計算でクリップ）">🏗 山留</button>
+        <button id="yamadome-btn" title="仮想山留を1つ配置（根切形状でクリップ）">🏗 山留</button>
         <button id="edit-btn" title="頂点をドラッグして図形を修正（四角形は直角のまま拡大縮小・辺の◆は平行移動／多角形は自由移動・自己交差は不可で元に戻る／オブジェクトスナップ対応）">✏ 修正</button>
       </div>
       <div class="bgrp" style="margin-top:5px;">
@@ -954,8 +957,8 @@ D&D or クリックでロードしてください</p>
              ※「影」ボタンはr101以来JSが動的に複製していたが、ここに常設した(ensureShadowButtonは既存ボタンがあれば何もしない)。 -->
         <div id="calc-select-panel">
           <div style="display:none;" aria-hidden="true">
-            <button class="btn-calc" id="btn-calc-run" tabindex="-1">⚡ 通常計算</button>
-            <button class="btn-calc" id="btn-calc-doboku" tabindex="-1">⚡ 土量計算</button>
+            <button class="btn-calc" id="btn-calc-run" tabindex="-1">⚡ 躯体形状</button>
+            <button class="btn-calc" id="btn-calc-doboku" tabindex="-1">⚡ 根切形状</button>
           </div>
         </div>
         <!-- 計算後パネル(runCalcが表示する。体積表示・透過・出力ボタンもこの中) -->
@@ -1147,10 +1150,10 @@ D&D or クリックでロードしてください</p>
 </div>
 
 <!-- v0134(40回目): 「3D生成方法」ダイアログ。Voldia本体の「3Dイメージ」ボタンで開く。
-     作成方法(通常計算/土量計算)・現状地盤GL・捨コン+砕石・余掘り・法面角度を、3D表示の前に1画面で確認・設定する。
+     作成方法(躯体形状/根切形状=旧:通常計算/土量計算)・現状地盤GL・捨コン+砕石・余掘り・法面角度を、3D表示の前に1画面で確認・設定する。
      入力欄のidは旧3D右UIから据え置き(gl-offset-mm / conc-thick / global-overdig / .slope-ang-btn)。
      「作図開始」は選択中の方式でrunCalc('normal'|'doboku')を呼ぶだけ(計算ロジックは無改造)。
-     捨コン+砕石・余掘り・法面角度は土量計算のときだけ有効(通常計算ではグレーアウト+disabled)。値は保持される。
+     捨コン+砕石・余掘り・法面角度は根切形状のときだけ有効(躯体形状ではグレーアウト+disabled)。値は保持される。
      設定値と作成方法は.voldに保存される(作成方法=calcMode)。 -->
 <div id="gm-overlay">
   <div id="gm-dlg" role="dialog" aria-modal="true">
@@ -1167,8 +1170,8 @@ D&D or クリックでロードしてください</p>
     <div class="gm-row">
       <div class="gm-lab">作成方法</div>
       <div class="gm-ctl">
-        <button type="button" class="gm-mode-btn" id="gm-mode-normal" data-gmtip="mode-normal">通常計算</button>
-        <button type="button" class="gm-mode-btn on" id="gm-mode-doboku" data-gmtip="mode-doboku">土量計算</button>
+        <button type="button" class="gm-mode-btn on" id="gm-mode-normal" data-gmtip="mode-normal">躯体形状</button>
+        <button type="button" class="gm-mode-btn" id="gm-mode-doboku" data-gmtip="mode-doboku">根切形状</button>
       </div>
     </div>
     <div class="gm-row gm-gl" data-gmtip="gl">
@@ -1207,8 +1210,8 @@ D&D or クリックでロードしてください</p>
         </div>
       </div>
     </div>
-    <div class="gm-normal-info" id="gm-normal-info">通常計算は、全てのオブジェクトを<br>形状・天端・下端の情報のみで3Dにします。
-      <div class="gm-normal-gray" id="gm-normal-gray">この図面にはグレー（既存躯体）オブジェクトが含まれていますが、<br>通常計算ではグレーも他のオブジェクトと同じ扱いになります。<br>（下端は、そのオブジェクトの値のままです）</div>
+    <div class="gm-normal-info" id="gm-normal-info">躯体形状は、全てのオブジェクトを<br>形状・天端・下端の情報のみで3Dにします。
+      <div class="gm-normal-gray" id="gm-normal-gray">この図面にはグレー（既存躯体）オブジェクトが含まれていますが、<br>躯体形状ではグレーも他のオブジェクトと同じ扱いになります。<br>（下端は、そのオブジェクトの値のままです）</div>
     </div>
     <div class="gm-note">※体積は層別スライスＵＮＩＯＮ法（ClipperLib）を使用した概算値です</div>
     <div class="gm-foot">

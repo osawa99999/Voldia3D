@@ -1,3 +1,5 @@
+// r174(59回目): 垂直(noSlope=紫・グレー)の余掘り輪郭のミター限界を1.5→3に変更(offsetPolygonを呼ぶ2か所=土量計算の輪郭とフラスタム体積)。限界1.5だと内角約84°未満の角で『簡易ベベル(頂点1個を d×sin(内角/2) だけ動かす)』になり、その角に接する辺の余掘りが不足していた(紫の台形(角80°)−8.4%・五角形−8.7%・三角形−22〜−26%。青の法面は限界5で正常)。限界3なら内角約40°(鋭角警告の下限)まで余掘りが正しく出る。既存20ケース・山留/紫/グレー48ケースの出力は2ケース以外バイト一致。前版=r173
+// r173(59回目): 完全内蔵オブジェクトの省略を追加(_dropEnclosedFrustums。runCalcのクチバシ2D切断の直後・土量計算のみ)。浅い図形の下端の輪郭が、より深い図形(重ねた形)の下端の輪郭の中に完全に入る時(接する場合を含む=+1mm)は計算対象から外す。計算用データのみ。window._enclosedDrop=false で無効・window._enclosedDropMode='strict'で天端の法面外形まで入る時だけ。他は無変更。前版=r172
 // r172(58回目): 同深さ合体の直後に残る「幅ゼロの針(進行方向がほぼ180°逆戻り)」を除去(_removeMergeSpikes。_mergeTouchingSameDepthFrustums の中だけ)。クチバシの切り口の頂点が相手の辺から数ミクロンずれ、合体の輪郭に針が残って法面が扇になり、I3(3本形状・同深さ・四角形3の左端が4384〜4766mm)が赤になっていた件の根本修正。針が無い形は従来と同じ出力。
 // 57回目(r171): 同じ深さの図形どうしのカットを既定で有効にした(マスター判断)。無効にするには window._kuchibashiSameDepth=false。↓r170の説明: ①クチバシ判定の余裕を50mm→10mmに(3本形状の四角形4の23mmのクチバシが残ったため) ②同じ深さの図形どうしも対象にする試験用スイッチを追加(既定は無効=window._kuchibashiSameDepth=true で有効。3本形状で赤になるため既定にしない) ③切る相手は、常に『いまの形』(切った後の形)を使う。↓以下はr169の説明: クチバシのカットの安全判定を「新しい角が60°以上」から「新しい頂点の先端が深い面の法面から出ないか」に置き換え、Aが使えない形は深い面の輪郭に沿って切る候補Bを追加(3本形状-2000で切れなかった)。↓以下はr168の説明: クチバシのカットを『2点を結ぶ直線』に拡張(Dの輪郭が折れ曲がる形でも切れる)。クチバシが実際に出る時だけ適用。↓以下はr167の説明: クチバシ問題の対策(2D段階カット)を追加。浅い面と深い面が当たる時、①法面どうし②深い方が天端以上③カットの新辺が直線1本④その両端の角が60°以上⑤残りが0.05㎡以上で自己交差なし、を全部満たした組だけ、浅い面の重なる部分を計算用データから切り落とす(作図データは変えない)。満たさない組は今と完全に同じ。window._kuchibashiTrim=false で無効。戻す先=Voldia_仮FIX_クチバシ導入前_v0192 のZIP(voldia3d.jsはr166)。
 // 57回目(r166): 鋭角カットの警告ダイアログ(「法面オブジェクトに鋭角部分(40°以下)が検知されました」)の幅を 440px→540px(画面幅の92%まで)に広げ、「に/鋭」の途中改行が出ないようにした。文言・処理は変更なし。
@@ -2859,7 +2861,7 @@ function _frustumLayerStable(f0){
       const dist = _negTaper ? (f.OD + ratio * taper) : Math.max(0, f.OD + ratio * taper);
       const q = window._vertexQuantMm;
       const minOffsetMm = (f.noSlope && q > 0 && ratio > 0.999) ? (q / 2 + 1) : 0;
-      return f.noSlope ? offsetPolygon(f.ptsMm, dist, false, 1.5, minOffsetMm, true) : offsetPolygon(f.ptsMm, dist, false, 5, 0, true);
+      return f.noSlope ? offsetPolygon(f.ptsMm, dist, false, 3, minOffsetMm, true) : offsetPolygon(f.ptsMm, dist, false, 5, 0, true);   // r174(59回目): 垂直(紫・グレー=noSlope)のミター限界 1.5→3
     };
     const plain = () => ({ vertProperties: new Float32Array(0), triVerts: new Uint32Array(0), numProp: 3 });
     const topZ = -tl, botZ = f.D - tl;
@@ -3328,7 +3330,7 @@ function showCalcModal(){
   const _ba0=document.getElementById('btn-analyze-structure');if(_ba0)_ba0.classList.remove('show');
   const _be0=document.getElementById('btn-analyze-earthwork');if(_be0)_be0.classList.remove('show');
   ['btn-calc-run','btn-calc-doboku'].forEach(id=>{
-    const b=document.getElementById(id);if(b){b.disabled=false;b.textContent=id==='btn-calc-doboku'?'⚡ 土量計算':'⚡ 通常計算';}
+    const b=document.getElementById(id);if(b){b.disabled=false;b.textContent=id==='btn-calc-doboku'?'⚡ 根切形状':'⚡ 躯体形状';}
   });
   
   _lastGeoms = null;
@@ -3833,6 +3835,60 @@ function _kuchiTrimFrustums(fs){
   }
   out.fs=res; return out;
 }
+// ============================================================
+// 検討A(59回目): 完全内蔵オブジェクトの省略 — 浅い図形Sが、深い図形(複数なら重ねた形)の「中」に完全に入っている時、Sを3D化の対象から外す(計算用データのみ・作図データは変えない)
+//   判定(2D・Clipper): Sの下端の輪郭が、Sより1mm超深い図形Dたちの下端の輪郭の和(+1mmの余裕=境界に接する場合も含む)に完全に入る。残りの面積が0.001㎡未満なら「入っている」。
+//   Dの条件: 法面あり・グレー(既存躯体)でない・穴なし・天端がS以上・余掘りがS以下の幅でないこと(OD_D>=OD_S-1)。Sの条件: 法面あり・グレーでない・穴なし。計算モードは土量計算のみ。
+//   モード window._enclosedDropMode: 'plan'(既定=下端の輪郭が入っていれば省く。Sの鋭角の法面マイター先端がDの外へ突き出る分=クチバシも一緒に無くなる) / 'strict'(天端の法面外形まで入っている時だけ省く=体積が変わらない)。window._enclosedDrop=false で無効。
+// ============================================================
+function _dropEnclosedFrustums(fs){
+  const out={fs, n:0, names:[], detail:[]};
+  if(typeof window!=='undefined' && window._enclosedDrop===false) return out;
+  if(typeof ClipperLib==='undefined') return out;
+  const strict=(typeof window!=='undefined' && window._enclosedDropMode==='strict');
+  let sr=1; try{ sr=getSlopeRatio(); }catch(e){ sr=1; }
+  const ok=(f)=>f && !f.noSlope && f.color!=='gray' && f.ptsMm && f.ptsMm.length>=3 && !(f.holesMm && f.holesMm.length);
+  const flo=(f)=>f.tl - f.D;
+  const SF=100;
+  const toPath=(pts)=>pts.map(p=>({X:Math.round(p.x*SF), Y:Math.round(p.y*SF)}));
+  const bbOf=(pts)=>{ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity; pts.forEach(p=>{ if(p.x<x0)x0=p.x; if(p.x>x1)x1=p.x; if(p.y<y0)y0=p.y; if(p.y>y1)y1=p.y; }); return {x0,y0,x1,y1}; };
+  const offs=(pts,d)=>{ const path=toPath(pts); if(!ClipperLib.Clipper.Orientation(path)) path.reverse(); if(!(d>0)) return [path]; const co=new ClipperLib.ClipperOffset(10, 0.25*SF); co.AddPath(path, ClipperLib.JoinType.jtMiter, ClipperLib.EndType.etClosedPolygon); const o=new ClipperLib.Paths(); co.Execute(o, d*SF); return o; };
+  const leftover=(sPaths, dPathsList)=>{ // sPaths - (dPathsList の和)
+    const cl=new ClipperLib.Clipper();
+    sPaths.forEach(pa=>cl.AddPath(pa, ClipperLib.PolyType.ptSubject, true));
+    dPathsList.forEach(pa=>cl.AddPath(pa, ClipperLib.PolyType.ptClip, true));
+    const sol=new ClipperLib.Paths(); cl.Execute(ClipperLib.ClipType.ctDifference, sol, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+    let a=0; sol.forEach(pa=>{ a+=Math.abs(ClipperLib.Clipper.Area(pa)); }); return a/(SF*SF);   // mm²
+  };
+  const dropped=new Set();
+  for(let i=0;i<fs.length;i++){
+    const S=fs[i]; if(!ok(S)) continue;
+    const bs=bbOf(S.ptsMm), cand=[];
+    for(let j=0;j<fs.length;j++){
+      if(i===j) continue; const D=fs[j]; if(!ok(D)) continue;
+      if(!(flo(S)-flo(D) > 1)) continue;                      // Dが1mm超深い
+      if(!(D.tl >= S.tl - 1e-6)) continue;                    // Dの天端がS以上
+      if(!((D.OD||0) >= (S.OD||0) - 1)) continue;             // 余掘りがSより小さいDは相手にしない
+      const bd=bbOf(D.ptsMm); if(bs.x1<=bd.x0 || bd.x1<=bs.x0 || bs.y1<=bd.y0 || bd.y1<=bs.y0) continue;
+      cand.push(D);
+    }
+    if(!cand.length) continue;
+    let left;
+    if(!strict){
+      const dl=[]; cand.forEach(D=>{ offs(D.ptsMm,1).forEach(pa=>dl.push(pa)); });
+      left=leftover(offs(S.ptsMm,0), dl);
+    }else{
+      const hS=(S.OD||0)+S.D*sr; const dl=[]; cand.forEach(D=>{ const hD=(D.OD||0)+D.D*sr; offs(D.ptsMm,hD+1).forEach(pa=>dl.push(pa)); });
+      left=leftover(offs(S.ptsMm,hS), dl);
+    }
+    if(left<1000){ dropped.add(i); out.detail.push({name:(S.srcIdx!=null&&shapes[S.srcIdx])?(shapes[S.srcIdx].name||'(無名)'):'(無名)', left:left}); }
+  }
+  if(!dropped.size) return out;
+  out.fs=fs.filter((f,i)=>!dropped.has(i)); out.n=dropped.size; out.names=out.detail.map(d=>d.name);
+  // fsに生えている付随プロパティ(_offsetX等)を引き継ぐ
+  Object.keys(fs).forEach(k=>{ if(isNaN(+k)) out.fs[k]=fs[k]; });
+  return out;
+}
 async function runCalc(mode){
   // r075マスター指示: 2D画面で図形を選択したまま3Dイメージへ移動すると選択色が
   // 残ったままになる不具合の修正。3D計算実行時に必ず選択状態をクリアする。
@@ -3928,6 +3984,14 @@ async function runCalc(mode){
       fs=_kt.fs;
       toast(`✂ 浅い面を深い面でカットしました(${_kt.n}個・計算用データのみ): ${_kt.names.slice(0,3).join('、')}${_kt.names.length>3?' 他':''}`, 3800);
     }
+  }
+
+  // 検討A(59回目): 完全内蔵オブジェクトの省略(土量計算のみ)。切り戻し=window._enclosedDrop=false
+  window._lastEnclosedDrop = null;
+  if(mode==='doboku'){
+    const _ed=_dropEnclosedFrustums(fs);
+    window._lastEnclosedDrop={n:_ed.n, names:_ed.names, detail:_ed.detail};
+    if(_ed.n>0){ fs=_ed.fs; toast(`🫥 深い図形の中に完全に入っている浅い図形を省きました(${_ed.n}個・計算用データのみ): ${_ed.names.slice(0,3).join('、')}${_ed.names.length>3?' 他':''}`, 3800); }
   }
 
   // v0.0010: 法面オブジェクトの鋭角チェック → ダイアログ → 一時カット or 削除
@@ -4122,7 +4186,7 @@ async function runCalc(mode){
     });
     if(excludedNames.length){
       const shown = excludedNames.slice(0,5).join('、') + (excludedNames.length>5 ? ` 他${excludedNames.length-5}件` : '');
-      toast(`⚠ 地盤面より上のオブジェクト(${excludedNames.length}件: ${shown})は土量計算対象外のため除外しました`, 3600);
+      toast(`⚠ 地盤面より上のオブジェクト(${excludedNames.length}件: ${shown})は根切形状の対象外のため除外しました`, 3600);
     }
     fs = fs.map(f => {
       const tl=f.tl||0;
@@ -4212,7 +4276,7 @@ async function runCalc(mode){
       );
       // r016: ダイアログを閉じた後は計算パネル全体を閉じて作図モードへ戻す
       // （btn状態のリセットは、パネルが次に開かれた時のため念のため行う）
-      btn.disabled=false; btn.textContent=mode==='doboku'?'⚡ 土量計算':'⚡ 通常計算';
+      btn.disabled=false; btn.textContent=mode==='doboku'?'⚡ 根切形状':'⚡ 躯体形状';
       closeCalcModal();
       return;
     }
@@ -4232,7 +4296,7 @@ async function runCalc(mode){
         + `対象：${names2.slice(0,5).join('、')}${names2.length>5?` 他${names2.length-5}件`:''}\n\n`
         + `計算出来ない図形は赤色にしたので、分割して描きなおしてください`
       );
-      btn.disabled=false; btn.textContent=mode==='doboku'?'⚡ 土量計算':'⚡ 通常計算';
+      btn.disabled=false; btn.textContent=mode==='doboku'?'⚡ 根切形状':'⚡ 躯体形状';
       closeCalcModal();
       return;
     }
@@ -4261,7 +4325,7 @@ async function runCalc(mode){
         + `対象：${names3.slice(0,5).join('、')}${names3.length>5?` 他${names3.length-5}件`:''}\n\n`
         + `該当の図形は赤色にしたので、矩形などに分けて描きなおしてください`
       );
-      btn.disabled=false; btn.textContent=mode==='doboku'?'⚡ 土量計算':'⚡ 通常計算';
+      btn.disabled=false; btn.textContent=mode==='doboku'?'⚡ 根切形状':'⚡ 躯体形状';
       closeCalcModal();
       return;
     }
@@ -6738,7 +6802,7 @@ async function _buildManifoldUnionGeomRaw(frustums, isDoboku=true, yamadomeOffse
     const dist = _negTaper ? (f.OD + ratio * taper) : Math.max(0, f.OD + ratio * taper);
     const q = window._vertexQuantMm;
     const minOffsetMm = (f.noSlope && q > 0 && ratio > 0.999) ? (q / 2 + 1) : 0;
-    return f.noSlope ? offsetPolygon(f.ptsMm, dist, false, 1.5, minOffsetMm, true) : offsetPolygon(f.ptsMm, dist, false, 5, 0, true);
+    return f.noSlope ? offsetPolygon(f.ptsMm, dist, false, 3, minOffsetMm, true) : offsetPolygon(f.ptsMm, dist, false, 5, 0, true);   // r174(59回目): 垂直(紫・グレー=noSlope)のミター限界 1.5→3
   }
   function topContour(f){ return contourOf(f, -(f.tl||0)); }
   function botContour(f){ return contourOf(f, f.D - (f.tl||0)); }

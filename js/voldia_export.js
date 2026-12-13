@@ -188,9 +188,9 @@ async function applyVoldData(data, opts){
     const _glEl = document.getElementById('gl-offset-mm');
     if(_glEl) _glEl.value = (_g>=0?'+':'') + _g;
   }
-  // r042(40回目): 作成方法(calcMode)を復元。キーが無い旧ファイルは既定の土量計算に戻す(GLと同じく「読込=状態を確定」扱い)。
+  // r042(40回目): 作成方法(calcMode)を復元。キーが無い旧ファイルは既定(59回目から躯体形状)に戻す(GLと同じく「読込=状態を確定」扱い)。
   {
-    const _cm = (data.calcMode==='normal') ? 'normal' : 'doboku';
+    const _cm = (data.calcMode==='doboku') ? 'doboku' : 'normal';   // 59回目: キーが無い旧ファイルは既定の躯体形状(normal)
     window._genMode = _cm;
     if(typeof window._gmApplyMode==='function') window._gmApplyMode(_cm);
   }
