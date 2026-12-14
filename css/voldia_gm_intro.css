@@ -66,3 +66,12 @@
 @media (prefers-reduced-motion:reduce){
   #gm-dlg .gm-intro,#gm-dlg .gm-intro-inner,#gm-dlg .gm-hl,#gm-dlg .gm-no{ transition:none !important; animation:none !important; }
 }
+
+/* ---- 59回目(マスター依頼): 躯体形状と根切形状で、ダイアログの『上端の位置』と『横幅』と『作成方法ボタンの位置』を同じにする ----
+   ・躯体形状でもイラストを収納しない(JS側で gm-intro-off を付けなくした)。右の列は行が少ない分だけ下端が短くなる。
+   ・上端: 根切形状ダイアログ(高さ約546px)を画面の縦中央に置いた時の位置に固定する(行が少なくても中央寄せで動かさない)。 */
+#gm-overlay{ align-items:flex-start; padding-top:max(12px, calc((100vh - 548px) / 2)); }
+/* 右の列は常に上寄せ(根切形状では右の列が一番高いので今までと同じ位置。躯体形状では行が少なくても『作成方法』ボタンが動かない)。
+   躯体形状の絵は上寄せ(人が作った案の配置)。根切形状の絵は従来どおり縦中央。 */
+#gm-dlg .gm-main{ align-self:flex-start; }
+#gm-dlg.gm-is-normal .gm-intro{ align-self:flex-start; }

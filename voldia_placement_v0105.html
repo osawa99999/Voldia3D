@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- 59回目: 作業半径ダイアログ(#numpad-ui)の幅を220→480pxにし、注意文の途中の<br>を外して1行で表示(改行位置が「ください」の手前で割れていた)。それ以外の変更なし。 -->
 <!-- v0105(56回目): 単独で開いた時のヘルプガイド(HELPGUIDE_CFG)に EXT='.webp'・PAGES={Explan_C/: 8} を追加(本体HTMLと同じ設定にそろえた)。それ以外の変更なし。 -->
 <!-- v0104(54回目): 足場の編集ボタンを、1段の足場ではグレーアウト(#scf-btn-edit:disabled)。それ以外の変更なし。 -->
 <!-- v0103(53回目): ビューアのひな形 r4(書き出しビューアの最下部に規約への注意書き)に合わせて、ひな形の読込を ?v=r4 に(キャッシュ対策)。js/voldia_placement.js の VIEWER_TEMPLATE_VER_NEED=r4。HTMLの中身はそれ以外変更なし。 -->
@@ -187,7 +188,7 @@
     position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
     background: rgba(20, 30, 40, 0.95); border: 2px solid #4caf50; border-radius: 8px;
     padding: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.8);
-    display: none; z-index: 1000; width: 220px;
+    display: none; z-index: 1000; width: 480px; max-width: 94vw; box-sizing: border-box;
   }
   #numpad-title { font-size: 0.9em; color: #a5d6a7; margin-bottom: 5px; text-align: center; font-weight: bold; }
   #numpad-warning { font-size: 0.7em; color: #ffab91; margin-bottom: 10px; text-align: center; line-height: 1.3; }
@@ -490,7 +491,7 @@
 <!-- テンキーUI -->
 <div id="numpad-ui">
   <div id="numpad-title">作業半径を入力 (m)</div>
-  <div id="numpad-warning">※この作業半径は“おおまかな円”です。<br>正確ではありませんので注意してください。</div>
+  <div id="numpad-warning">※この作業半径は“おおまかな円”です。 正確ではありませんので注意してください。</div>
   <div id="numpad-display">0</div>
   <div class="numpad-grid">
     <button class="numpad-btn">7</button><button class="numpad-btn">8</button><button class="numpad-btn">9</button>

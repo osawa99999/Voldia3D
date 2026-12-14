@@ -1,9 +1,10 @@
 /* ============================================================================
    voldia_gm_intro.js — 3D生成方法ダイアログ(#gm-dlg)のイラスト連動。
    本体(voldia_main.js)は触らない。DOMのid/クラスだけを見て動く。
-     ① 作成方法が「通常計算」のとき、ダイアログに gm-intro-off を付ける(CSSがイラストをスライド収納)。
+     ① (59回目で廃止)旧:作成方法が通常計算のとき gm-intro-off を付けてイラストを収納していた。今は躯体形状でも出したまま、絵だけ差し替える。
      ② 入力欄・法面角度ボタンにフォーカス/マウスオーバーすると、イラストの該当部分をスポットライトする。
      ③ 各設定行のラベルに番号バッジ(1〜4)を付ける。
+      ④ 59回目: 躯体形状でも左のイラストは出したまま(躯体形状専用の絵=data/voldia_intro_img.js の INTRO_NORMAL_B64。①の光る範囲は根切形状の絵の①と同じREGIONS[1])。
    前提のid: gm-dlg / gm-intro-fig / gm-intro-img / gm-hl / gm-mode-normal / gm-mode-doboku / gl-offset-mm / conc-thick / global-overdig / slope-angle-row
    画像: data/voldia_intro_img.js の INTRO_DOBOKU_B64(別ファイル)。
    ============================================================================ */
@@ -20,7 +21,7 @@
   function init() {
     var dlg = $('gm-dlg'), fig = $('gm-intro-fig'), img = $('gm-intro-img');
     if (!dlg || !fig || !img) return;
-    if (typeof INTRO_DOBOKU_B64 === 'string') img.src = INTRO_DOBOKU_B64;
+    if (typeof INTRO_DOBOKU_B64 === 'string') img.src = INTRO_DOBOKU_B64;   // 59回目: 躯体形状のときは INTRO_NORMAL_B64 に切り替える(下の syncMode)
 
     // 番号ごとの「行」と、反応させる要素
     var rows = {
@@ -57,9 +58,15 @@
       row.addEventListener('mouseleave', function () { if (hoverN === n) hoverN = 0; apply(); });
     });
 
-    // ① 通常計算のときはイラストを収納
+    // ① 59回目: 躯体形状でもイラストは収納しない(ダイアログの幅・上端・作成方法ボタンの位置を根切形状と同じにする)。躯体形状では専用のイラスト(天端・下端・GL・①)に差し替える。
     var bn = $('gm-mode-normal'), bd = $('gm-mode-doboku');
-    function syncMode() { dlg.classList.toggle('gm-intro-off', !!(bn && bn.classList.contains('on'))); }
+    function syncMode() {
+      var isNormal = !!(bn && bn.classList.contains('on'));
+      var want = isNormal ? (typeof INTRO_NORMAL_B64 === 'string' ? INTRO_NORMAL_B64 : null) : (typeof INTRO_DOBOKU_B64 === 'string' ? INTRO_DOBOKU_B64 : null);
+      dlg.classList.toggle('gm-is-normal', isNormal);   // 59回目: 躯体形状のときだけ絵を上寄せにする(CSS)
+      if (want && img.getAttribute('data-mode') !== (isNormal ? 'normal' : 'doboku')) { img.src = want; img.setAttribute('data-mode', isNormal ? 'normal' : 'doboku'); }
+      img.alt = isNormal ? '断面図: ①現状地盤GL(天端・下端)' : '断面図: ①現状地盤GL ②捨てコン+砕石 ③余掘り ④法面角度';
+    }
     syncMode();
     if (window.MutationObserver) {
       var mo = new MutationObserver(syncMode);

@@ -2,6 +2,7 @@
 <!-- v0197(57回目): 3D(js/voldia3d.js r171)=同じ深さの図形どうしのクチバシカットを既定で有効に(マスター判断)。このHTMLは版表示のみ更新(v0196→v0197)。 -->
 <!-- v0198(58回目): ①起動画面(#drop-hint)をクリックしてもファイル選択が開かない不具合の修正=#drop-hint の z-index を 10→11。原因=56回目A3で #draw-cv が「PDFの大きさ」から「画面いっぱい」のcanvasになり、同じz-index:10でDOM上あとの #draw-cv が起動画面の真上を覆ってクリックが届かなかった(ドロップはdocument全体で受けるので影響なし)。②js/voldia_landlogic.js r021(2重ドーナツの蓋)。版表示 v0197→v0198。 -->
 <!-- v0199(58回目): js/voldia3d.js r172=同深さ合体の直後に残る「幅ゼロの針」を除去(I3 3本形状・同深さが赤になる件の根本修正)。版表示 v0198→v0199。 -->
+<!-- v0205(59回目): ①躯体形状ダイアログ=左のイラストを収納せず、躯体形状専用の絵(天端・下端・GL・①。data/voldia_intro_img.js の INTRO_NORMAL_B64)に差し替え。根切形状と『ダイアログの上端・横幅・作成方法ボタン・GL欄の位置』を同じにした(css/voldia_gm_intro.css・js/voldia_gm_intro.js)。②voldia3d.js r175=完全内蔵の省略の許容を1mm→5mm(クチバシC3.vold対応)。版表示 v0204→v0205。 -->
 <!-- v0204(59回目): 3Dモードの名称変更=通常計算→躯体形状・土量計算→根切形状(画面に出る文言のみ=3D生成方法ダイアログのボタンと説明・トースト・ツールチップ・作成方法の表示。内部名・コメント・コンソールログは従来のまま)。既定の作成方法を躯体形状にし、選んだ方式を localStorage(voldia_genMode)に保存して次回起動時に復元(.voldのcalcMode保存は従来どおり・calcModeが無い旧ファイルも躯体形状)。js/voldia_main.js・js/voldia3d.js・js/voldia_export.js。版表示 v0203→v0204。 -->
 <!-- v0203(59回目): js/voldia3d.js r174=垂直(紫・グレー=noSlope)の余掘り輪郭のミター限界 1.5→3(内角約84°未満の角で余掘りが不足していた不具合の修正)。版表示 v0202→v0203。 -->
 <!-- v0202(59回目): js/voldia3d.js r173=完全内蔵オブジェクトの省略(検討A。浅い図形が深い図形の中に完全に入る時は計算対象から外す・土量計算のみ・window._enclosedDrop=false で無効)。版表示 v0201→v0202。 -->
@@ -609,7 +610,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0204</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0205</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
