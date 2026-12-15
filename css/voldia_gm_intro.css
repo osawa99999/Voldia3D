@@ -74,4 +74,10 @@
 /* 右の列は常に上寄せ(根切形状では右の列が一番高いので今までと同じ位置。躯体形状では行が少なくても『作成方法』ボタンが動かない)。
    躯体形状の絵は上寄せ(人が作った案の配置)。根切形状の絵は従来どおり縦中央。 */
 #gm-dlg .gm-main{ align-self:flex-start; }
-#gm-dlg.gm-is-normal .gm-intro{ align-self:flex-start; }
+/* 60回目(提案2): 躯体形状でも根切形状と同じ大きさのダイアログにする(余白を大きく)。
+   ・高さ=根切形状と同じ約546px(上の #gm-overlay の padding-top の計算と同じ値)。絵は縦中央(根切形状と同じ)。
+   ・右の列は縦に伸ばし、注記とボタンを下端へ寄せる(間が空く)。 */
+#gm-dlg.gm-is-normal{ min-height:546px; }
+#gm-dlg.gm-is-normal .gm-intro{ align-self:center; }
+#gm-dlg.gm-is-normal .gm-main{ align-self:stretch; display:flex; flex-direction:column; }
+#gm-dlg.gm-is-normal .gm-note{ margin-top:auto; }
