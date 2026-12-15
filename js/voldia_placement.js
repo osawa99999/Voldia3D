@@ -1,3 +1,5 @@
+// 60回目(r165): ①●(水色・オレンジ)の表示タイミングを「マウスカーソルが3Dオブジェクトの上に乗っている間」に変更(●までマウスを動かす間に消えないよう外れても0.4秒残す) ②オブジェクトをクリックして15°回転する機能を削除(2か所)。※配置モードHTML=voldia_placement_v0107.html
+// 60回目(r164): 配置モードの回転グリップ(追加4)。①オレンジ●=オブジェクト全体を連続で回す(ボックス・ミニBH・各BH・各ブル・ラフター・クローラー・H鋼杭・ダンプ・生コン車・ポンプ車・作業員・誘導員)。位置は別アカ(AIS)案の表を採用 ②矢印・カラーコーンの●を水色→オレンジ ③水色・オレンジの●は普段は非表示で、マウスが近づいた時だけ表示(吸着28px。非表示の間はレイにも当たらない。タッチ専用端末は常時表示)。※配置モードHTML=voldia_placement_v0106.html
 // 58回目(r163): 配置モードの作業半径入力(テンキー)が、右クリックを離すと消える不具合の修正(r149の「右クリックでダイアログをキャンセル」が、ダイアログを開いた同じ右クリックの“離す”で効いていた)。押した時点でダイアログが開いていなかった場合は、離した時に閉じない。閉じるのは値入力後・もう一度の右クリック・Esc。
 // 54回目(r162): 足場の編集の段数対応。1段=編集ボタンをグレーアウト(開口は消える)・2段=編集で1段だけ抜く・3段以上=従来(2段抜く)。段数を変えると穴が縮む/消える。2段で抜いた箇所は3段にすると2段抜きで現れる。上限は _scfMaxOpenRows 1か所。
 // 53回目: ビューアのひな形を r4 に(書き出したビューアHTMLの最下部に、規約への注意書きを追加。data/voldia_viewer_template.js も r4 に差し替えること)。VIEWER_TEMPLATE_VER_NEED='r4'。
@@ -888,6 +890,7 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
         mesh.position.set(d.x, topY, d.z);
         mesh.userData = { isRoot: true, type: 'h_pile', yaw: 0, isFallen: true, radiusValue: 0, isPlaced: true, heightM, topY, color: '#8d6e63' };
         addEdgeLines(mesh);
+        _setupGrips(mesh); // r164
         scene.add(mesh);
         placedObjects.push(mesh);
       } else {
@@ -3254,6 +3257,7 @@ window.addEventListener('message', function(ev) {
     if (currentType !== 'text_balloon' && currentType !== 'line' && currentType !== 'arrow' && currentType !== 'scaffold') { // r128: 足場は透かし表示なので縁取り線を付けない
       addEdgeLines(mesh);
     }
+    _setupGrips(mesh); // r164: オレンジ●を付ける・●を普段は非表示に
 
     scene.add(mesh);
     placedObjects.push(mesh);
@@ -3323,6 +3327,7 @@ window.addEventListener('message', function(ev) {
     mesh.position.set(wx, topY, wz);
     mesh.userData = { isRoot: true, type: 'h_pile', yaw: 0, isFallen: true, radiusValue: 0, isPlaced: true, heightM, topY, color: '#8d6e63' };
     addEdgeLines(mesh);
+    _setupGrips(mesh); // r164
     scene.add(mesh);
     placedObjects.push(mesh);
     renderer.shadowMap.needsUpdate = true;
@@ -3335,6 +3340,7 @@ window.addEventListener('message', function(ev) {
     m.position.set(old.position.x, topY, old.position.z);
     m.userData = Object.assign({}, old.userData, { topY, heightM });
     addEdgeLines(m);
+    _setupGrips(m); // r164: 杭を作り直すので、オレンジ●も付け直す
     scene.add(m);
     const i = placedObjects.indexOf(old);
     if (i >= 0) placedObjects[i] = m; else placedObjects.push(m);
@@ -3874,6 +3880,118 @@ window.addEventListener('message', function(ev) {
     }
   });
 
+  // ===== r164(60回目・追加4): オレンジ●=「全体回転」のグリップ + 水色/オレンジ●を「マウスオーバーで表示」に =====
+  //   ・水色●=上部旋回(従来どおり。上部グループ内)。オレンジ●=オブジェクト全体を回す(ルート直下)。矢印・カラーコーンの●は水色→オレンジ(動きは従来の旋回のまま)。
+  //   ・オレンジ●を新しく付ける種類: ボックス/ミニBH/0.25・0.45・0.7・1.2㎥BH/8t・13t・20t級ブル/16t・25t・60tラフター/80tクローラー/H鋼杭/4t・10tダンプ/生コン車/ポンプ車/作業員/誘導員。
+  //     位置=地面に近い高さ・前方(+z)へ前端から約0.5〜0.6m離した所(別アカ(AIS)案の表をそのまま採用。ルートのローカル座標)。
+  //   ・●は普段は非表示(material.visible=false)。マウスが●の近く(吸着 MARKER_SNAP_PX=28px)に来た時だけ表示する。非表示の間はレイにも当たらない(raycastを止める)ので、誤クリックの元にならない。
+  //     タッチ専用端末(hover不可)ではマウスオーバーが無いので、従来どおり常時表示にする。
+  //   ・全体回転=ルートの yaw(クリックの15°回転と同じ userData.yaw)を、マウスの位置の方向へ連続的に変える。離した所で通常の確定処理(重なりの回避など)へ進む(クリック回転と同じ流れ)。
+  const GRIP_CYAN = 0x00aaff, GRIP_ORANGE = 0xff8800, GRIP_RED = 0xff3333;
+  const GRIP_ALWAYS_VISIBLE = !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
+  const MINI_BH_BASE_H_P = 2.35313; // data/voldia_models.js の MINI_BH_BASE_H と同じ値(あちらは関数内の定数でここから見えないため写し。変える時は両方)
+  function _bodyGripSpec(root) { // → [x, y, z, 半径] または null
+    const ty = root.userData.type;
+    const bh = (H) => { const sy = H / 2.4; return [0, 0.25 * sy, 2.2 * sy, 0.25 * sy]; };
+    const bd = (H) => { const sy = H / 2.75; return [0, 0.25 * sy, 2.35 * sy, 0.25 * sy]; };
+    switch (ty) {
+      case 'bh_mini': { const sy = 2.343 / MINI_BH_BASE_H_P; return [0, 0.25 * sy, 1.75 * sy, 0.25 * sy]; }
+      case 'bh_025': return bh(2.59);
+      case 'bh_045': return bh(2.715);
+      case 'bh_07': return bh(3.04);
+      case 'bh_12': return bh(3.28);
+      case 'bd_08t': return bd(2.80);
+      case 'bd_13t': return bd(3.03);
+      case 'bd_20t': return bd(3.19);
+      case 'rt_16t': return [0, 0.25, 5.3 / 2 + 0.6, 0.25];
+      case 'rt_25t': return [0, 0.25, 7.9 / 2 + 0.6, 0.25];
+      case 'rt_60t': return [0, 0.25, 9.7 / 2 + 0.6, 0.25];
+      case 'cr_80t': return [0, 0.3, 5.99 / 2 + 0.6, 0.3];
+      case 'dump_4t': return [0, 0.25, 2.25, 0.25];
+      case 'dump_10t': return [0, 0.25, 2.75, 0.25];
+      case 'mx_10t': return [0, 0.25, 2.7, 0.25];
+      case 'cp_10t': return [0, 0.25, 3.4, 0.25];
+      case 'worker': case 'guard': return [0.5, 0.15, 0, 0.15];
+      case 'custom_box': return [0, 0.2, (root.userData.boxD || 1.0) / 2 + 0.5, 0.2]; // ボックスの奥行(z)の半分+0.5m
+      case 'h_pile': { // 杭は上端が原点(下へ伸びる)。地面(その位置の地形の高さ)の少し上に置く。地形が取れなければ天端=GL+0.4 として計算
+        let gy = -HPILE_TOP_Y;
+        try {
+          fallRaycaster.set(new THREE.Vector3(root.position.x, 100, root.position.z), new THREE.Vector3(0, -1, 0));
+          const hs = fallRaycaster.intersectObjects(terrainMeshes, true).filter(h => h.object.isMesh);
+          if (hs.length) gy = hs[0].point.y - root.position.y;
+        } catch (err) { /* 取れなければ既定 */ }
+        if (gy > 0) gy = 0;
+        return [0, gy + 0.15, 0.45, 0.15];
+      }
+    }
+    return null;
+  }
+  function _newGripMarker(radius, colorHex) {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 8), new THREE.MeshBasicMaterial({ color: colorHex, depthTest: false, depthWrite: false }));
+    m.renderOrder = 999;
+    m.userData.isDragMarker = true; m.userData.baseColor = colorHex; // isDragMarker=書き出し・縁取り・当たり判定(箱)・着地判定から除外される既存の目印
+    return m;
+  }
+  function _hideableRaycast(m) { // 非表示(material.visible=false)の間はレイに当てない
+    m.raycast = function (rc, hits) { if (this.material && this.material.visible) THREE.Mesh.prototype.raycast.call(this, rc, hits); };
+  }
+  function _setupGrips(root) { // オブジェクトを作った直後に1回(復元・作り直しも)。オレンジ●を付け、●を非表示・矢印/コーンの●をオレンジにする
+    const sp = _bodyGripSpec(root);
+    if (sp && !root.children.some(c => c.userData && c.userData.isBodyGrip)) {
+      const g = _newGripMarker(sp[3], GRIP_ORANGE); g.userData.isBodyGrip = true; g.position.set(sp[0], sp[1], sp[2]);
+      root.add(g);
+    }
+    const ty = root.userData.type;
+    root.traverse(c => {
+      if (!c.userData || c.userData.isDragMarker !== true || !c.material) return;
+      if (ty === 'conebar' || ty === 'arrow') { c.userData.baseColor = GRIP_ORANGE; c.material.color.setHex(GRIP_ORANGE); }
+      else if (c.userData.baseColor === undefined) c.userData.baseColor = GRIP_CYAN;
+      _hideableRaycast(c);
+      c.material.visible = GRIP_ALWAYS_VISIBLE;
+    });
+    _mkCache.delete(root);
+  }
+  // r165(60回目・マスター要望): ●(水色・オレンジ)の表示タイミングを「マウスカーソルが3Dオブジェクトの上に乗っている間」に変更(r164は「●の近く(28px)に来た時」だった)。
+  //   ●は機体の少し外側にあるので、オブジェクトからマウスが外れても GRIP_HIDE_DELAY_MS(0.4秒)は残す(●までマウスを動かす間に消えないように)。●の近く(吸着)にいる間も、そのオブジェクトの●を出す。
+  const GRIP_HIDE_DELAY_MS = 400;
+  let _gripShown = null, _gripRoot = null, _gripHideTimer = null;
+  function _gripSetRoot(root, on) { root.traverse(c => { if (c.userData && c.userData.isDragMarker === true && c.material) c.material.visible = on; }); }
+  function _gripShowOnly(c) { // c=つかんだ●だけ表示 / null=全部隠す(表示中のオブジェクトの●も)。タッチ専用端末は常時表示なので何もしない
+    if (GRIP_ALWAYS_VISIBLE) return;
+    if (c === null) {
+      if (_gripHideTimer) { clearTimeout(_gripHideTimer); _gripHideTimer = null; }
+      if (_gripRoot) { _gripSetRoot(_gripRoot, false); _gripRoot = null; }
+    }
+    if (_gripShown === c) return;
+    if (_gripShown && _gripShown.material) _gripShown.material.visible = false;
+    _gripShown = c;
+    if (c && c.material) c.material.visible = true;
+  }
+  function _gripShowRoot(root) { // マウスが乗っているオブジェクト(root)の●を全部表示。nullなら少し待ってから隠す
+    if (GRIP_ALWAYS_VISIBLE) return;
+    if (root) {
+      if (_gripHideTimer) { clearTimeout(_gripHideTimer); _gripHideTimer = null; }
+      if (_gripRoot === root) return;
+      if (_gripRoot) _gripSetRoot(_gripRoot, false);
+      _gripRoot = root; _gripSetRoot(root, true);
+    } else if (_gripRoot && !_gripHideTimer) {
+      _gripHideTimer = setTimeout(() => {
+        _gripHideTimer = null;
+        if (dragObj && dragObj.userData.isBoomDragging) return; // ●をつかんで旋回中は隠さない(離した時に隠す)
+        if (_gripRoot) { _gripSetRoot(_gripRoot, false); _gripRoot = null; }
+      }, GRIP_HIDE_DELAY_MS);
+    }
+  }
+  function _bodyRotateTo(obj, pt) { // オレンジ●のドラッグ中: マウスの地面上の点 pt の方向へ、●が向くようにルートのyawを決める
+    const g = obj.userData.bodyGrip; if (!g) return;
+    const n = obj.userData.normal || new THREE.Vector3(0, 1, 0);
+    const qN = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n); // updateOrientation と同じ「斜面の傾き」(yawより外側)
+    const v = pt.clone().sub(obj.position).applyQuaternion(qN.clone().invert());
+    if (v.x * v.x + v.z * v.z < 1e-4) return; // 中心の真上は向きが決まらない
+    obj.userData.yaw = Math.atan2(v.x, v.z) - Math.atan2(g.position.x, g.position.z);
+    updateOrientation(obj);
+  }
+
   // r148(48回目): 左ボタンで押した位置のオブジェクトの「つかみ方」を決める(マスター指示: 上部のドラッグ判定を統一)。
   //   旋回 = 水色●(userData.isDragMarker)をドラッグした時だけ。●以外(上部・下部の本体、ブーム・アーム・バケット等)をドラッグしたら移動。
   //   以前は userData.isBoom(ブーム・アーム・バケット・ミニバックホウの上部)をつかんでも旋回になり、上部のどこで旋回/移動になるかがあいまいだった。
@@ -3906,7 +4024,8 @@ window.addEventListener('message', function(ev) {
     let obj = hitObj, upper = null;
     while (obj && !obj.userData.isRoot) { if (obj.userData.isUpper) upper = obj; obj = obj.parent; }
     if (!obj || obj.userData.type === 'kotai') return null;
-    return { obj, upper, hitObj, rotate: !!(hitObj.userData.isDragMarker && upper) };
+    const _body = hitObj.userData.isDragMarker === true && hitObj.userData.isBodyGrip === true; // r164: オレンジ●=全体回転
+    return { obj, upper, hitObj, rotate: !!(hitObj.userData.isDragMarker && upper && !_body), bodyRotate: _body };
   }
 
   // r150(48回目・マスター案A): 線ツールで、クリックしながらマウスが少し動いても頂点を置く(以前は5px以上動くと「ドラッグ=画面の旋回」と見なされ、頂点が置かれず画面だけ少し揺れた)。
@@ -4023,9 +4142,18 @@ window.addEventListener('message', function(ev) {
           upper.traverse(c => {
             if (c.userData.isDragMarker) {
               c.scale.set(1.5, 1.5, 1.5);
-              c.material.color.setHex(0xff3333);
+              c.material.color.setHex(GRIP_RED);
+              c.material.visible = true; // r164: ●は普段非表示。つかんでいる間は表示
             }
           });
+        } else if (pick.bodyRotate) { // r164: オレンジ●=全体回転(ルートのyawを連続で変える)
+          dragObj.userData.isBoomDragging = true; // 「旋回中」の共通フラグ(回転カーソルの維持・移動の抑止)
+          dragObj.userData.isBodyRotating = true;
+          dragObj.userData.bodyGrip = pick.hitObj;
+          dragPlane.constant = -obj.position.y;
+          pick.hitObj.scale.set(1.5, 1.5, 1.5);
+          pick.hitObj.material.color.setHex(GRIP_RED);
+          _gripShowOnly(pick.hitObj);
         } else { // 移動: ●以外(上部・下部の本体、ブーム・アーム・バケットなど)
           dragObj.userData.isBoomDragging = false;
           dragObj.userData.isPlaced = false;
@@ -4159,6 +4287,7 @@ window.addEventListener('message', function(ev) {
       
       if (intersectPt) {
         if (dragObj.userData.isBoomDragging) {
+          if (dragObj.userData.isBodyRotating) { _bodyRotateTo(dragObj, intersectPt); renderer.shadowMap.needsUpdate = true; return; } // r164: オレンジ●=全体回転
           if (dragObj.userData.type === 'conebar') { _coneBarRotateTo(dragObj, intersectPt); renderer.shadowMap.needsUpdate = true; return; } // r152: カラーコーンは、芯のコーンを中心に全体を回す
           const upper = dragObj.userData.dragUpper;
           const localPt = intersectPt.clone().applyMatrix4(new THREE.Matrix4().copy(dragObj.matrixWorld).invert());
@@ -4287,16 +4416,7 @@ window.addEventListener('message', function(ev) {
             let obj = objHits[0].object;
             while (obj && !obj.userData.isRoot) { obj = obj.parent; }
             if (obj) {
-              if (obj.userData.type === 'text_balloon' || obj.userData.type === 'arrow' || obj.userData.type === 'kotai' || obj.userData.type === 'conebar') { // r152: カラーコーンのクリック回転は廃止(水色●の旋回に)
-                // シングルクリックによる処理は削除
-              } else {
-                const _carry1 = (obj.userData.type === 'scaffold') ? _scfCarryBegin(obj) : null; // r134: 載っている作業員も一緒に回す
-                obj.userData.yaw = (obj.userData.yaw || 0) - Math.PI / 12;
-                updateOrientation(obj);
-                if (_carry1) _scfCarryApply(_carry1);
-                if (obj.userData.type === 'scaffold') { _scfUpdateShadowPosts(obj); _scfSettleWorkers(); } // r130/r133
-              }
-              renderer.shadowMap.needsUpdate = true; 
+              // r165(60回目・マスター指示): オブジェクトをクリックして15°回転する機能は削除(回転はオレンジ●・水色●のドラッグで行う)
             }
           }
         }
@@ -4304,11 +4424,22 @@ window.addEventListener('message', function(ev) {
     }
 
     if (dragObj) {
-      if (dragObj.userData.isBoomDragging) {
+      if (dragObj.userData.isBoomDragging && dragObj.userData.isBodyRotating) { // r164: オレンジ●(全体回転)を離した
+        const _g = dragObj.userData.bodyGrip;
+        if (_g) { _g.scale.set(1, 1, 1); _g.material.color.setHex(GRIP_ORANGE); }
+        dragObj.userData.isBodyRotating = false; dragObj.userData.bodyGrip = null; dragObj.userData.isBoomDragging = false;
+        _gripShowOnly(null); // 離したら●は隠す(マウスが●の近くなら、次のマウス移動でまた出る)
+        if (!isDragging) { // 動かさずに離した=何もしない(水色●と同じ)
+          dragObj = null; controls.enabled = true; renderer.shadowMap.needsUpdate = true;
+          return;
+        }
+        // 動かした時は、離した所で通常の確定処理(重なりの回避・着地など。クリックの回転と同じ流れ)へ進む
+      } else if (dragObj.userData.isBoomDragging) {
         dragObj.userData.dragUpper.traverse(c => {
           if (c.userData.isDragMarker) {
             c.scale.set(1, 1, 1);
-            c.material.color.setHex(0x00aaff);
+            c.material.color.setHex(c.userData.baseColor !== undefined ? c.userData.baseColor : GRIP_CYAN); // r164: 矢印・コーンはオレンジ
+            if (!GRIP_ALWAYS_VISIBLE) c.material.visible = false; // r164: 普段は非表示
           }
         });
 
@@ -4323,17 +4454,7 @@ window.addEventListener('message', function(ev) {
         // r152: カラーコーンは旋回で中心の位置も動くので、離した所で通常の移動と同じ確定処理(重なりの回避・範囲外なら落ちて消える等)へ進む
         delete dragObj.userData._conePivotWorld; delete dragObj.userData._conePivotLocal; delete dragObj.userData._coneMarkerLocal;
       }
-      if (!isDragging && e.button === 0 && !currentType) {
-        if (dragObj.userData.type === 'text_balloon' || dragObj.userData.type === 'arrow' || dragObj.userData.type === 'conebar') { // r152: カラーコーンのクリック回転は廃止
-          // シングルクリックでの処理削除
-        } else {
-          if (dragObj.userData.type === 'scaffold' && !dragObj.userData._carry) dragObj.userData._carry = _scfCarryBegin(dragObj); // r134
-          dragObj.userData.yaw = (dragObj.userData.yaw || 0) - Math.PI / 12;
-          updateOrientation(dragObj);
-          if (dragObj.userData._carry) _scfCarryApply(dragObj.userData._carry);
-          if (dragObj.userData.type === 'scaffold') { _scfUpdateShadowPosts(dragObj); _scfSettleWorkers(); } // r130/r133
-        }
-      }
+      // r165(60回目・マスター指示): クリック(動かさずに離す)での15°回転は削除。回転はオレンジ●・水色●のドラッグで行う。
 
       if (dragObj.userData.type === 'text_balloon') {
         fallRaycaster.set(new THREE.Vector3(dragObj.position.x, 100, dragObj.position.z), new THREE.Vector3(0, -1, 0));
@@ -4453,6 +4574,7 @@ window.addEventListener('message', function(ev) {
     const hs = raycaster.intersectObjects(placedObjects, true).filter(h => h.object.isMesh || h.object.isSprite);
     const _nm = (typeof _findNearMarker === 'function' && typeof _lastPointerClientX === 'number') ? _findNearMarker(_lastPointerClientX, _lastPointerClientY) : null; // r149: ●の近く(吸着)
     _hoverPick = _nm ? _pickPlacedDrag([{ object: _nm }]) : _pickPlacedDrag(hs); // pointerdown(つかみ)と同じ判定を使う=カーソルが変わる所と旋回できる所が必ず一致する
+    { let _o = _nm || (hs.length ? hs[0].object : null); while (_o && !_o.userData.isRoot) _o = _o.parent; _gripShowRoot((_o && _o.userData.type !== 'kotai') ? _o : null); } // r165: マウスが乗っているオブジェクト(●の近くも含む)の●を表示
     if (!hs.length) return null;
     let o = hs[0].object; while (o && !o.userData.isRoot) o = o.parent;
     return (o && o.userData.type !== 'kotai') ? hs[0] : null;
@@ -4474,10 +4596,13 @@ window.addEventListener('message', function(ev) {
     const isCanvas = !!target && target.tagName === 'CANVAS' && target.id !== 'radar-canvas';
     if (isCanvas && buttons !== 0 && !currentType && dragObj && dragObj.userData.isBoomDragging) _rotCursor(true); // 旋回ドラッグ中は●のカーソルのまま
     else if (!isCanvas || buttons !== 0 || currentType || _moveAnim || _moveBlocked()) _rotCursor(false);
-    if (!isCanvas || buttons !== 0 || currentType || _moveAnim || _moveBlocked()) { moveIcon.visible = false; return; }
+    if (!isCanvas || buttons !== 0 || currentType || _moveAnim || _moveBlocked()) {
+      if (!(dragObj && dragObj.userData.isBoomDragging)) _gripShowOnly(null); // r164: マウスが●から離れた・ボタンを押している(画面の回転など)間は●を隠す(旋回中の●は除く)
+      moveIcon.visible = false; return;
+    }
     const t = performance.now();
     if (t - _moveObjAt >= MOVE_OBJ_INTERVAL_MS) { _moveObjHit = _moveObjectHit(); _moveObjAt = t; } // 間引き
-    _rotCursor(!!(_hoverPick && _hoverPick.rotate)); // r148: ●の上=回転カーソル
+    _rotCursor(!!(_hoverPick && (_hoverPick.rotate || _hoverPick.bodyRotate))); // r148: ●の上=回転カーソル(r164: オレンジ●も)
     const oh = _moveObjHit, h = oh || hits[0];
     if (!h) { moveIcon.visible = false; return; }
     const n = new THREE.Vector3(0, 1, 0);

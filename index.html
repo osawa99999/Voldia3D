@@ -2,6 +2,8 @@
 <!-- v0197(57回目): 3D(js/voldia3d.js r171)=同じ深さの図形どうしのクチバシカットを既定で有効に(マスター判断)。このHTMLは版表示のみ更新(v0196→v0197)。 -->
 <!-- v0198(58回目): ①起動画面(#drop-hint)をクリックしてもファイル選択が開かない不具合の修正=#drop-hint の z-index を 10→11。原因=56回目A3で #draw-cv が「PDFの大きさ」から「画面いっぱい」のcanvasになり、同じz-index:10でDOM上あとの #draw-cv が起動画面の真上を覆ってクリックが届かなかった(ドロップはdocument全体で受けるので影響なし)。②js/voldia_landlogic.js r021(2重ドーナツの蓋)。版表示 v0197→v0198。 -->
 <!-- v0199(58回目): js/voldia3d.js r172=同深さ合体の直後に残る「幅ゼロの針」を除去(I3 3本形状・同深さが赤になる件の根本修正)。版表示 v0198→v0199。 -->
+<!-- v0213(60回目): 配置モードのグリップ(●)の表示タイミングをオブジェクト上にマウスがある間に変更・クリック15°回転の削除(js/voldia_placement.js r165・配置HTML v0107・js/voldia_export.jsの参照更新)。HTML本体の中身は変更なし(版だけ上げた)。版表示 v0212→v0213。 -->
+<!-- v0212(60回目): ①追加4=配置モードの回転グリップ(配置モードHTML=voldia_placement_v0106.html・js/voldia_placement.js r164・js/voldia_export.js r164でiframe参照を更新) ②3Dイメージのエッジ線を少し太く(js/voldia3d.js r177。画面ピクセル一定の方式・太さは EDGE_THICK_PX)。版表示 v0211→v0212。HTML本体の中身は変更なし(読み込み直し用に版だけ上げた)。 -->
 <!-- v0211(60回目): 提案4の手直し=①#scal-modalの説明文を「2点間の実際の距離を入力してください」/「（単位: m）」の2行に ②方眼紙モードでは縮尺ダイアログの「📐 手動調整」ボタンを隠す(js/voldia_scalecal.js)。版表示 v0210→v0211。 -->
 <!-- v0210(60回目): 提案4=縮尺の手動調整(Arecalから移植)。①縮尺ダイアログ(#sc-modal)に「📐 手動調整」ボタン(#sc-manual-btn) ②距離入力ダイアログ #scal-modal ③新規 js/voldia_scalecal.js(voldia_main.jsは無改造) ④script行追加。版表示 v0209→v0210。 -->
 <!-- v0209(60回目): 追加5=LANDXML出力関係。①js/voldia_main.js=ノースアロー設定の原点は測点があれば既定で最初に描いた測点(No.1)・出力ダイアログの北の矢印をダブルクリックでノースアロー設定を開く ②js/voldia_landlogic.js=原点未選択でも複数測点で止めず先頭の測点を原点に ③本HTML=出力ダイアログの警告文を新文面に・北の向きのヒント文・#north-dialogを手前に。版表示 v0208→v0209。 -->
@@ -623,7 +625,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0211</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0213</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
