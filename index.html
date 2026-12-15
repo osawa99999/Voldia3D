@@ -2,6 +2,7 @@
 <!-- v0197(57回目): 3D(js/voldia3d.js r171)=同じ深さの図形どうしのクチバシカットを既定で有効に(マスター判断)。このHTMLは版表示のみ更新(v0196→v0197)。 -->
 <!-- v0198(58回目): ①起動画面(#drop-hint)をクリックしてもファイル選択が開かない不具合の修正=#drop-hint の z-index を 10→11。原因=56回目A3で #draw-cv が「PDFの大きさ」から「画面いっぱい」のcanvasになり、同じz-index:10でDOM上あとの #draw-cv が起動画面の真上を覆ってクリックが届かなかった(ドロップはdocument全体で受けるので影響なし)。②js/voldia_landlogic.js r021(2重ドーナツの蓋)。版表示 v0197→v0198。 -->
 <!-- v0199(58回目): js/voldia3d.js r172=同深さ合体の直後に残る「幅ゼロの針」を除去(I3 3本形状・同深さが赤になる件の根本修正)。版表示 v0198→v0199。 -->
+<!-- v0208(60回目): ①提案1=data/voldia_intro_img.js の躯体形状の絵(INTRO_NORMAL_B64)を別アカ案に差し替え ②提案2=css/voldia_gm_intro.css 躯体形状ダイアログの高さを根切形状と同じ(約546px)にして、絵は縦中央・ボタンは下端 ③提案3=3Dイメージ右上の「簡単な説明」は説明表示中ON(js/voldia_helpguide.js)・文字色は「メッシュ・影・色」と同じ ④提案5=角度入力欄の中に「°」(#rot-ang-wrap)。版表示 v0207→v0208。 -->
 <!-- v0207(60回目): ①追加6のやり直し=3Dイメージ右UI上部の4ボタン(メッシュ・影・色・簡単な説明)のバランス調整(3つのトグルは等幅・「簡単な説明」だけ1.7倍幅。極端にせまくしない)。②追加8=角度調整中の左右UIを半透明にせず不透明のまま暗く(js/voldia_main.js toggleSidebars)。版表示 v0206→v0207。 -->
 <!-- v0206(60回目): ①js/voldia3d.js r176=鋭角警告ダイアログの赤い文の改行位置(追加3)。②3Dイメージ右UI上部の「メッシュ」「影」「色」を文字幅までせまくし、あいた所に「簡単な説明」ボタン(#btn-3d-help・F1と同じガイドを開く)を追加(追加6)。③図面の角度調整バー(#rot-ctrl)=「リセット」を一番左へ・入力欄の右に「°」を表示(追加8。Arecal index.html参照)。④data/voldia_intro_img.js=躯体形状の絵の修正(ハッチ3本線・①の黒文字と中心合わせ・GL位置)。版表示 v0205→v0206。 -->
 <!-- v0205(59回目): ①躯体形状ダイアログ=左のイラストを収納せず、躯体形状専用の絵(天端・下端・GL・①。data/voldia_intro_img.js の INTRO_NORMAL_B64)に差し替え。根切形状と『ダイアログの上端・横幅・作成方法ボタン・GL欄の位置』を同じにした(css/voldia_gm_intro.css・js/voldia_gm_intro.js)。②voldia3d.js r175=完全内蔵の省略の許容を1mm→5mm(クチバシC3.vold対応)。版表示 v0204→v0205。 -->
@@ -530,8 +531,10 @@ input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
 .rb-tgl.on{background:var(--accent);border-color:var(--accent);color:#000;font-weight:700;}
 /* 60回目(追加6): 3Dイメージ右UI上部の1行=「メッシュ」「影」「色」は文字幅までせまく、あいた所に「簡単な説明」(F1と同じガイドを開く)。文字は1サイズ下げ */
 .rb-row-top .rb-tgl{flex:1 1 0;min-width:0;padding:7px 2px;font-size:.76em;}
-.rb-row-top .rb-help{flex:1.7 1 0;color:#ddd;}
-.rb-row-top .rb-help:hover{background:#4a4a4a;border-color:#888;color:#fff;}
+.rb-row-top .rb-help{flex:1.7 1 0;}   /* 60回目(提案3): 文字色・ON/OFFの見た目は「メッシュ・影・色」と同じ(.rb-tgl / .rb-tgl.on)。説明が開いている間は js/voldia_helpguide.js が .on を付ける */
+/* 60回目(提案5): 角度入力欄の中に「°」を出すので、数字入力のスピナー(▲▼)は消す */
+#rot-ang-input::-webkit-inner-spin-button,#rot-ang-input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0;}
+#rot-ang-input{-moz-appearance:textfield;}
 .out-row{display:flex;flex-direction:column;gap:6px;margin-top:8px;} /* v0135: 横並び→縦3段(「3D配置モード」の文字数が多く窮屈だったため) */
 .out-row .btn-glb{width:100%;padding:8px 6px;font-size:.82em;}
 .btn-glb.is-off{opacity:.38;cursor:not-allowed;}
@@ -616,7 +619,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0207</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0208</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
@@ -1575,8 +1578,10 @@ In addition, if you combine or link compiled forms of this Software with softwar
   <button id="rot-reset" style="padding:5px 10px;background:#333;border:1px solid #666;border-radius:4px;color:#aaa;font-size:.78em;cursor:pointer;">リセット</button>
   <button class="rot-step-btn" data-step="-1">−1°</button>
   <button class="rot-step-btn" data-step="-0.1">−0.1°</button>
-  <input type="number" id="rot-ang-input" step="0.1" value="0" style="width:100px;background:#111;color:#60c0ff;border:2px solid #2196f3;border-radius:6px;padding:4px 10px;font-size:1.6em;font-weight:700;text-align:center;text-shadow:0 0 8px rgba(96,192,255,.5);outline:none;">
-  <span id="rot-ang-unit" style="margin-left:-6px;color:#60c0ff;font-size:1.6em;font-weight:700;text-shadow:0 0 8px rgba(96,192,255,.5);user-select:none;">°</span>
+  <span id="rot-ang-wrap" style="position:relative;display:inline-flex;align-items:center;">
+    <input type="number" id="rot-ang-input" step="0.1" value="0" style="width:100px;background:#111;color:#60c0ff;border:2px solid #2196f3;border-radius:6px;padding:4px 30px 4px 10px;font-size:1.6em;font-weight:700;text-align:center;text-shadow:0 0 8px rgba(96,192,255,.5);outline:none;">
+    <span id="rot-ang-unit" style="position:absolute;right:12px;top:50%;transform:translateY(-50%);color:#60c0ff;font-size:1.6em;font-weight:700;text-shadow:0 0 8px rgba(96,192,255,.5);user-select:none;pointer-events:none;">°</span>
+  </span>
   <button class="rot-step-btn" data-step="0.1">+0.1°</button>
   <button class="rot-step-btn" data-step="1">+1°</button>
   <button id="rot-ok" style="padding:6px 20px;background:#2196f3;border:none;border-radius:5px;color:#fff;font-size:.85em;cursor:pointer;font-weight:600;">✓ OK</button>
