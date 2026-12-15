@@ -1,3 +1,4 @@
+// 60回目(追加8): 図面の角度調整中、左右UI(#sb-left・#sb)を半透明(opacity0.4)ではなく不透明のまま暗く(filter:brightness(0.6))して、UIの後ろの図面が透けて見えないようにした(toggleSidebars)。
 // r(59回目・続き): 3Dモードの名称変更=通常計算→躯体形状・土量計算→根切形状(画面に出る文言のみ。内部名normal/dobokuとコメント・コンソールログは従来のまま)。既定の作成方法を躯体形状にし、選んだ方式をlocalStorageに保存。
 // 56回目(A3・仮): 2D作図面(draw-cv)を「固定解像度ラスタをCSSで拡大」から「画面サイズcanvasにベクターで毎回描き直す」方式へ変更(拡大した時の境界のにじみ=幅が拡大率と同じ、を解消)。sizeDrawCv()・ResizeObserver・redraw冒頭のsetTransform。作図エリア40%余白(DRAW_MARGIN_RATIO/_dcOffX)は廃止(画面全体に作図可)。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP。
 // 53回目(議題E): ロック付きPDFを完全ブロックに変更(_pdfLockInfo/_showLockedPdfBlock。loadPDFで、状態を変える前に判定)。
@@ -4283,8 +4284,11 @@ function toggleSidebars(disabled) {
   sidebars.forEach(sb => {
     if (sb) {
       sb.style.pointerEvents = disabled ? 'none' : 'auto';
-      sb.style.opacity = disabled ? '0.4' : '1'; // 視覚的に操作不可を示す
-      sb.style.transition = 'opacity 0.2s';
+      // 60回目(追加8): 以前は opacity=0.4 で操作不可を示していたため、左右UIの後ろの図面が透けて見えていた。
+      //   不透明のまま暗くする(filter:brightness)に変更。UIの後ろの図面は見えない。
+      sb.style.opacity = '1';
+      sb.style.filter = disabled ? 'brightness(0.6)' : '';
+      sb.style.transition = 'filter 0.2s';
     }
   });
 }
