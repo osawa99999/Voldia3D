@@ -1,3 +1,4 @@
+// 60回目(追加5): ①ノースアロー設定(openNorthDialog/OK): 測点が1つでもあれば原点は既定=最初に描いた測点No.1、「未設定」は測点0個の時だけ ②LANDXML/GLB/3D_DXF出力ダイアログの北の矢印をダブルクリックでノースアロー設定を開く(_lxInit・_lxRefreshNorth・Esc/右クリックは手前の北設定を先に閉じる)
 // 60回目(追加8): 図面の角度調整中、左右UI(#sb-left・#sb)を半透明(opacity0.4)ではなく不透明のまま暗く(filter:brightness(0.6))して、UIの後ろの図面が透けて見えないようにした(toggleSidebars)。
 // r(59回目・続き): 3Dモードの名称変更=通常計算→躯体形状・土量計算→根切形状(画面に出る文言のみ。内部名normal/dobokuとコメント・コンソールログは従来のまま)。既定の作成方法を躯体形状にし、選んだ方式をlocalStorageに保存。
 // 56回目(A3・仮): 2D作図面(draw-cv)を「固定解像度ラスタをCSSで拡大」から「画面サイズcanvasにベクターで毎回描き直す」方式へ変更(拡大した時の境界のにじみ=幅が拡大率と同じ、を解消)。sizeDrawCv()・ResizeObserver・redraw冒頭のsetTransform。作図エリア40%余白(DRAW_MARGIN_RATIO/_dcOffX)は廃止(画面全体に作図可)。戻す先=Voldia_仮FIX_A3導入前_v0189 のZIP。
@@ -884,9 +885,10 @@ document.getElementById('survey-dialog').addEventListener('contextmenu',e=>{e.pr
     northAngleDeg=deg;
     updateNorthArrowUI();
     const sel=document.getElementById('na-origin-select');
-    originSurveyIdx=sel.value===''?null:parseInt(sel.value);
+    originSurveyIdx=(sel.value===''||surveyPts.length===0)?null:parseInt(sel.value);
     document.getElementById('north-dialog').style.display='none';
     toast('🧭 ノースアロー設定を更新しました',1500);
+    if(typeof _lxRefreshNorth==='function')_lxRefreshNorth(); // 60回目(追加5): 出力ダイアログ(#lx-overlay)から開いた時は、そちらの北の向き・原点の表示も更新
   });
 
   document.getElementById('yamadome-btn').addEventListener('click',async()=>{
@@ -1824,7 +1826,19 @@ function _lxInit(){
   if(_lxInited)return;_lxInited=true;
   _lxEl('lx-no').addEventListener('click',_lxClose);
   _lxEl('lx-yes').addEventListener('click',_lxYes);
+  // 60回目(追加5): 北の矢印をダブルクリック → ノースアロー設定(北の向き・原点測点)を開く。測点が0個(仮原点)の時は北の向きを変えられないので何もしない(2Dのノースアローと同じ)。
+  const _nsvg=_lxEl('lx-north-rotor').closest('svg');
+  _nsvg.addEventListener('dblclick',e=>{ e.preventDefault(); if(surveyPts.length>0) openNorthDialog(); });
   }
+// 60回目(追加5): ノースアロー設定を変えた後に、出力ダイアログ(開いている時だけ)の北の向き・原点測点の表示を更新する
+function _lxRefreshNorth(){
+  const ov=document.getElementById('lx-overlay'); if(!ov||ov.style.display!=='flex')return;
+  const deg=(typeof northAngleDeg==='number'&&!isNaN(northAngleDeg))?northAngleDeg:0;
+  _lxEl('lx-north-rotor').setAttribute('transform','rotate('+deg+')');
+  _lxEl('lx-north-val').textContent=degToDMSStr(deg)+'（'+(((deg%360)+360)%360).toFixed(4)+'°）';
+  const sel=_lxEl('lx-origin');
+  if(surveyPts.length>0&&sel){ const def=(typeof originSurveyIdx==='number'&&surveyPts[originSurveyIdx])?originSurveyIdx:0; sel.value=String(def); }
+}
 // 51回目(マスター指摘「3D生成方法ダイアログがESCでキャンセルできない」): 下のEsc処理は以前 _lxInit() の中にあり、LANDXML/GLB出力の確認ダイアログを一度開くまで登録されなかった。
 //   そのため起動直後の3D生成方法ダイアログ(#gm-overlay)ではEscが効かなかった(右クリックは別の登録なので効いていた)。_lxInit の外=読み込み時に登録する。中身は変更なし。
 // 48回目(マスター要望): Escキー=「とにかくキャンセルして入力待ちに戻る」(AutoCADと同じ)。いま一番手前のダイアログを閉じ、何も開いていなければ、
@@ -1858,13 +1872,16 @@ function _scCancel(){ const m=document.getElementById('sc-modal'); if(m) m.style
 window.addEventListener('contextmenu',e=>{
   const vis=id=>{const el=document.getElementById(id);return !!el&&getComputedStyle(el).display!=='none';};
   const click=id=>{const b=document.getElementById(id);if(b)b.click();};
+  if(vis('north-dialog')){ e.preventDefault(); click('na-cancel'); return; } // 60回目(追加5): 出力ダイアログの上に北設定ダイアログが開いている時は、そちらを先に閉じる
   if(vis('lx-overlay')){ e.preventDefault(); _lxClose(); return; }
   if(vis('confirm-modal')){ e.preventDefault(); click('confirm-modal-no'); return; }
   if(vis('north-dialog')){ e.preventDefault(); click('na-cancel'); return; }
   if(vis('sc-modal')){ e.preventDefault(); _scCancel(); return; }
 });
 document.addEventListener('keydown',e=>{ // Escは「いいえ」。3D画面側のEsc処理より先に取る
-    if(e.key==='Escape'&&_lxEl('lx-overlay').style.display==='flex'){e.stopPropagation();e.preventDefault();_lxClose();}
+    if(e.key==='Escape'&&_lxEl('lx-overlay').style.display==='flex'){e.stopPropagation();e.preventDefault();
+      const _nd=document.getElementById('north-dialog'); if(_nd&&getComputedStyle(_nd).display!=='none'){ document.getElementById('na-cancel').click(); } // 60回目(追加5): 北設定ダイアログが手前にある時は、そちらだけ閉じる
+      else _lxClose();}
   },true);
 function showExportDialog(kind){
   _lxInit();_lxKind=kind;
@@ -3752,14 +3769,15 @@ function openNorthDialog(){
   document.getElementById('na-min').value=m;
   document.getElementById('na-sec').value=s.toFixed(1);
   const sel=document.getElementById('na-origin-select');
-  sel.innerHTML='<option value="">未設定</option>';
+  // 60回目(追加5): 測点が1つでもあれば原点は必ず「現状存在する最初に描いた測点(No.1)」が既定。「未設定」は測点が0個の時だけ。
+  sel.innerHTML=(surveyPts.length===0)?'<option value="">未設定</option>':'';
   surveyPts.forEach((p,i)=>{
     const opt=document.createElement('option');
     opt.value=String(i);
     opt.textContent=`No.${i+1}`;
     sel.appendChild(opt);
   });
-  sel.value=(originSurveyIdx!=null && surveyPts[originSurveyIdx])?String(originSurveyIdx):'';
+  sel.value=(surveyPts.length===0)?'':String((originSurveyIdx!=null && surveyPts[originSurveyIdx])?originSurveyIdx:0);
   const hint=document.getElementById('na-origin-hint');
   if(surveyPts.length===0){sel.disabled=true;hint.style.display='block';}
   else{sel.disabled=false;hint.style.display='none';}
