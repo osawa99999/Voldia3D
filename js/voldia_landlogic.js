@@ -1,3 +1,4 @@
+// 60回目(追加5): _llResolveOrigin = 原点測点が未選択なら、測点の数に関わらず先頭(最初に描いた測点)を原点にする(従来は複数あると出力を止めていた)
 // r024(59回目): LANDXMLの床の外枠を、出力メッシュの外接矩形から四方へ5m広げる(穴の縁と外枠の間が最も狭い所で5m=バックホーが床(0レベル)を確認する余裕。マスター依頼)。window._llFloorMarginM=0で従来の外接矩形ぴったり。前版=r023
 // r023(59回目): LANDXMLの床(_llAddGroundFloor)で、earcutが「ほぼ一直線の縁の頂点」に作る面積ほぼ0の細い耳(高さ<5e-5m)を先に捨てる(T字の解消が同じ辺を二重に覆い、縁の辺を3枚が共有+スリバーが残っていた=F1・H1)。床の範囲・高さ・面積は変わらない。window._llFloorEarFix=false で従来どおり。前版=r022
 // r022(59回目): 出力直前のスリバー除去(js/voldia_sliverfix.js r001)の呼び出しを3か所に追加=GLB(buildAndDownloadLandLogicGLB)・3D_DXF(buildAndDownloadLandLogicDXF)・LANDXML(_llMeshToLandXML内・0.1mm丸めの後)。三角形のつなぎ方だけ直し座標は動かさない。window._sliverFix=false で従来どおり。他は無変更。前版=r021
@@ -212,8 +213,7 @@
     let idx = (typeof originSurveyIdx === 'number' && pts[originSurveyIdx]) ? originSurveyIdx : null;
     let auto = false;
     if(idx === null){
-      if(pts.length === 1){ idx = 0; auto = true; }
-      else return {ok:false, msg:'⚠ 測点が複数あります。ノースアロー設定(右上🧭)で原点にする測点を選んでください'};
+      idx = 0; auto = true;   // 60回目(追加5): 原点を選んでいない時は「現状存在する最初に描いた測点(=先頭)」。複数あっても止めない
     }
     return {ok:true, idx:idx, pt:pts[idx], auto:auto};
   }
