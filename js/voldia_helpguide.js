@@ -1,3 +1,4 @@
+/* 60回目(提案3): #btn-3d-help を説明表示中ON(点灯)にする処理と、公開API isOpen を追加(末尾) */
 /* Voldia 45回目: マスターのArecal側Claude姉さんが作った HelpGuide_portable_v02.js をそのまま取り込み。変更は CFG の上書き口(window.HELPGUIDE_CFG)の1か所だけ。
    読み込む側(Voldia_v0147.html / voldia_placement_v0083.html)が、このファイルより前に window.HELPGUIDE_CFG を定義する。 */
 /* ============================================================================
@@ -290,5 +291,7 @@
     wb.addEventListener('click', toggle); wp.appendChild(wb);
   }
 
-  window.HelpGuide = { toggle: toggle, open: open, close: function () { close(false); }, syncStart: syncStart, setDir: setDir };
+  // 60回目(提案3): 3Dイメージ右上の「簡単な説明」ボタン(#btn-3d-help)を、説明が開いている間だけON(.on=色点灯)にする。開閉の経路(ボタン・F1・×・PiP窓を閉じる)が多いので、軽い判定を150msごとに行う。
+  setInterval(function () { const b = document.getElementById('btn-3d-help'); if (!b) return; const on = isOpen(); if (b.classList.contains('on') !== on) b.classList.toggle('on', on); }, 150);
+  window.HelpGuide = { toggle: toggle, open: open, close: function () { close(false); }, syncStart: syncStart, setDir: setDir, isOpen: isOpen };
 })();
