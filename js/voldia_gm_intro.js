@@ -86,7 +86,7 @@
     function applyMinH() {
       if (!dlg.classList.contains('gm-is-normal')) { dlg.style.minHeight = ''; return; }
       var h = measureDobokuH();
-      if (h > 200) dlg.style.minHeight = Math.ceil(h) + 'px';   // 異常値(測れなかった)なら CSS の 546px のまま
+      if (h > 200) dlg.style.minHeight = h.toFixed(3) + 'px';   // 60回目(続き): 切り上げ(ceil)だと最大1pxずれて、文字とボタンの高さが違って見えた。実測値そのままにする   // 異常値(測れなかった)なら CSS の 546px のまま
     }
     syncMode();
     if (window.MutationObserver) {

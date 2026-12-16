@@ -1,3 +1,4 @@
+// 60回目(r167): ①3Dイメージで根切GLを変えて配置モードに戻っても、配置済みオブジェクトが新しい地面の下に埋まらない(地形差し替え時に地面からの高さを保って置き直す) ②足場の上の作業員を保存→開き直しても足場の上に戻る(保存にy・地面からの高さを追加。足場は降らせずその場に置き、作業員は床板へ着地) ③矢印をダブルクリックで拡大しても●の大きさは一定 ④●の当たり判定(吸着)を28→16pxに縮小+本体に直接当たっていれば移動を優先。※配置モードHTML=voldia_placement_v0109.html
 // 60回目(r166): ①足場にもオレンジ●(先端側の端部の下部。載っている作業員も一緒に回る) ②オレンジ●のドラッグ中Shiftで45°刻み ③足場の開口ダイアログの案内文の改行 ④保存した.voldを開いて復元したオブジェクトは、着地するまで衝突判定なし(弾かれて消えるのを防ぐ)。※配置モードHTML=voldia_placement_v0108.html
 // 60回目(r165): ①●(水色・オレンジ)の表示タイミングを「マウスカーソルが3Dオブジェクトの上に乗っている間」に変更(●までマウスを動かす間に消えないよう外れても0.4秒残す) ②オブジェクトをクリックして15°回転する機能を削除(2か所)。※配置モードHTML=voldia_placement_v0107.html
 // 60回目(r164): 配置モードの回転グリップ(追加4)。①オレンジ●=オブジェクト全体を連続で回す(ボックス・ミニBH・各BH・各ブル・ラフター・クローラー・H鋼杭・ダンプ・生コン車・ポンプ車・作業員・誘導員)。位置は別アカ(AIS)案の表を採用 ②矢印・カラーコーンの●を水色→オレンジ ③水色・オレンジの●は普段は非表示で、マウスが近づいた時だけ表示(吸着28px。非表示の間はレイにも当たらない。タッチ専用端末は常時表示)。※配置モードHTML=voldia_placement_v0106.html
@@ -377,6 +378,7 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
     gltfLoader.parse(arrayBuffer, '', function(gltf) {
         // r036: 調査用DEBUGログは削除。詳細は Voldia_過去ログ_2026-08-09.md 参照
         
+        const _reseatList = _reseatCapture(); // r167: 古い地形が残っている間に、配置済みオブジェクトの「地面からの高さ」を覚える
         if (defaultGround) scene.remove(defaultGround);
         if (gridHelper) scene.remove(gridHelper);
         // r020: customGround(周辺${range}m拡張床)や内側の穴埋め床は、terrain
@@ -767,6 +769,7 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
         // まだ存在しない)地形に対してレイキャストしてしまうケースがあった。
         // ここ(地形読込完了の直後)で直近の測点座標を使って必ず再配置し直すことで、
         // 到着順序に関わらず常に最新の地形と一致させる。
+        _reseatApply(_reseatList); // r167: 新しい地形の上へ、配置済みオブジェクトを置き直す
         if (_lastSurveyPoints.length > 0) placeSurveyFlags(_lastSurveyPoints);
         if (_lastYamadomeLine.length > 0) placeYamadomeMarker(_lastYamadomeLine, _lastYamadomeRealYTop, _lastYamadomeRealYBot, _lastYamadomeBatterDeg);
         // [FIX 19回目 2026-08-30] 紫→青など、紫壁面が無くなった時に
@@ -804,6 +807,8 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
         radiusValue: u.radiusValue || 0,
         color: u.color
       };
+      d.y = obj.position.y; // r167(60回目・マスター報告): 足場の上の作業員が、保存→開き直しで足場から落ちていた(高さを保存していなかった)
+      { const _h = _terrainHitAt(obj.position.x, obj.position.z); if (_h) d.relY = obj.position.y - _h.point.y; } // 地面からの高さ(地形が変わっても足場との関係を保てる)
       if(u.type === 'text_balloon') d.text = u.text || '';
       if(u.type === 'custom_box'){
         d.boxW = u.boxW; d.boxD = u.boxD; d.boxH = u.boxH; d.boxColor = u.boxColor;
@@ -827,6 +832,8 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
     if(upper){
       upper.scale.set(m, m, m);
       upper.position.y = H;
+      // r167(60回目・マスター報告): 矢印をダブルクリックで拡大すると、中の●(旋回グリップ)も大きくなっていた。●は逆倍率(1/m)にして、どの倍率でも同じ大きさにする
+      upper.traverse(c => { if (c.userData && c.userData.isDragMarker) { c.userData.baseScale = 1 / m; c.scale.setScalar(1 / m); } });
     }
     if(pole){
       pole.scale.y = H;      // 元の高さ1.0 × H
@@ -862,11 +869,8 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
     // あわせて、構台(kotai)を他タイプより先に復元し、_getFloorMeshes()が
     // ちゃんと構台を含んだ状態でtext_balloon等の着地判定を行えるようにする
     // (保存順序に依存しないための安定ソート)。
-    const sortedDataArr = dataArr.slice().sort((a, b) => {
-      const aK = (a && a.type === 'kotai') ? 0 : 1;
-      const bK = (b && b.type === 'kotai') ? 0 : 1;
-      return aK - bK;
-    });
+    const _rank = (o) => (o && o.type === 'kotai') ? 0 : (o && o.type === 'scaffold') ? 1 : 2; // r167: 構台→足場→その他(足場の上の作業員が、先に置かれた足場の床板に載れるように)
+    const sortedDataArr = dataArr.slice().sort((a, b) => _rank(a) - _rank(b));
     sortedDataArr.forEach(d => {
       if(!d || !d.type) return;
       let mesh;
@@ -903,7 +907,9 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
         if(d.type === 'scaffold'){ scaffoldParams = { steps:String(d.scfSteps), spans:String(d.scfSpans), width:String(d.scfWidth), open: (d.scfOpen || []).slice() }; } // r128: 足場
         if(d.type === 'conebar'){ coneCountParam = String(d.coneCount || 2); } // r155: カラーコーンの個数
         currentType = d.type;
-        spawnObject(d.x, d.z);
+        let _pickDeck;
+        if (d.type === 'worker' && typeof d.relY === 'number' && d.relY > 0.4) { const _th = _terrainHitAt(d.x, d.z); if (_th) _pickDeck = { y: _th.point.y + d.relY + 0.05 }; } // r167: 足場の上の作業員は、その高さの少し上から落として床板に載せる
+        spawnObject(d.x, d.z, _pickDeck);
         currentType = prevType; boxParams = prevBoxParams; boxColor = prevBoxColor; scaffoldParams = prevScfParams; coneCountParam = prevConeCount;
         mesh = placedObjects[placedObjects.length - 1];
       }
@@ -911,6 +917,10 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
       mesh.rotation.y = d.rotY || 0;
       mesh.userData.yaw = d.yaw || 0;
       mesh.userData.radiusValue = d.radiusValue || 0;
+      if (d.type === 'scaffold') { // r167: 足場は降らせずその場に置く(上に載る作業員が、床板の本当の高さへ着地できるように)
+        const _i = fallingObjects.findIndex(f => f.mesh === mesh);
+        if (_i >= 0) { const f = fallingObjects[_i]; if (f.targetY !== -Infinity) { mesh.position.y = f.targetY; mesh.userData.normal = f.normal; updateOrientation(mesh); mesh.updateMatrixWorld(true); fallingObjects.splice(_i, 1); delete mesh.userData._noCollideLanding; _scfUpdateShadowPosts(mesh); } }
+      }
       mesh.userData.isPlaced = true;
       if(d.scaleMultiplier && d.scaleMultiplier !== 1){
         mesh.userData.scaleMultiplier = d.scaleMultiplier;
@@ -3177,6 +3187,48 @@ window.addEventListener('message', function(ev) {
   let terrainMinY = 0; // r062: 地形全体の絶対最低点(鋼材柱の下端に使用)
   let kotaiMeshes = []; // r063: 構台メッシュ一覧。存在する間は配置先を構台に一本化する
   let kotaiVisible = true;
+  // r167(60回目・マスター報告・問題1): 3Dイメージで根切GLを変える→配置モードに戻る、と地形(GLB)が差し替わるが、配置済みのオブジェクトは元の高さのまま残り、
+  //   新しい地面の下に埋まって(浮いて)しまっていた。地形を差し替える直前に「各オブジェクトの地面からの高さ」を覚え(_reseatCapture)、新しい地形ができた直後に
+  //   同じx,zの新しい地面の高さ+その高さへ置き直す(_reseatApply)。足場の上の作業員も、地面からの高さを保つので足場と一緒に動く。落下中のものは着地先だけ更新。
+  function _terrainHitAt(x, z) { // 地形(terrainMeshes)だけの地面の高さ。無ければnull
+    fallRaycaster.set(new THREE.Vector3(x, 1000, z), new THREE.Vector3(0, -1, 0));
+    const hs = fallRaycaster.intersectObjects(terrainMeshes, true).filter(h => h.object.isMesh);
+    return hs.length ? hs[0] : null;
+  }
+  function _reseatCapture() {
+    scene.updateMatrixWorld(true);
+    const list = [];
+    placedObjects.forEach(o => {
+      if (o.userData.type === 'kotai' || fallingObjects.some(f => f.mesh === o)) return;
+      const h = _terrainHitAt(o.position.x, o.position.z);
+      if (h) list.push({ o, rel: o.position.y - h.point.y });
+    });
+    return list;
+  }
+  function _reseatApply(list) {
+    scene.updateMatrixWorld(true);
+    (list || []).forEach(({ o, rel }) => {
+      if (!placedObjects.includes(o)) return;
+      const h = _terrainHitAt(o.position.x, o.position.z);
+      if (!h) return;
+      const ty = o.userData.type;
+      o.position.y = h.point.y + rel;
+      if (ty === 'h_pile') { o.userData.topY = o.position.y; o.children.filter(c => c.userData && c.userData.isBodyGrip).forEach(c => o.remove(c)); _setupGrips(o); } // 杭は天端の高さも保存するので更新し、●も付け直す
+      if (Math.abs(rel) < 0.05 && ty !== 'text_balloon' && ty !== 'arrow' && ty !== 'survey_flag') { // 地面に立っているものは、新しい地面の傾きにもそろえる
+        const n = h.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
+        o.userData.normal = n; updateOrientation(o);
+      }
+      if (ty === 'scaffold') _scfUpdateShadowPosts(o);
+      o.updateMatrixWorld(true);
+    });
+    fallingObjects.forEach(f => { // 落下中のものは、新しい地面へ着地先を更新
+      if (f.isBouncing) return;
+      fallRaycaster.set(new THREE.Vector3(f.mesh.position.x, 1000, f.mesh.position.z), new THREE.Vector3(0, -1, 0));
+      const hs = fallRaycaster.intersectObjects(_getFloorMeshes(), true).filter(h => h.object.isMesh);
+      if (hs.length) f.targetY = hs[0].point.y;
+    });
+    renderer.shadowMap.needsUpdate = true;
+  }
   function _getFloorMeshes(){
     // r065: 構台は地形の「代わり」ではなく「追加の面」。組み合わせて渡すことで
     // 地面には常に置けつつ、構台がある場所ではレイの最近傍ヒット(構台の方が
@@ -4006,7 +4058,8 @@ window.addEventListener('message', function(ev) {
   //   戻り: null(つかめない: 何もない・構台) / {obj:ルート, upper:上部グループ|null, hitObj, rotate:旋回か}
   // r149(48回目・マスター要望): 水色●に当たり判定を合わせにくいので「吸着」を入れる。マウスが●の画面上の位置から MARKER_SNAP_PX 以内なら、●に当たったものとして扱う(つかむ時も、カーソルを変える時も)。
   //   ●が複数ある時は一番近いもの。カメラの後ろ・非表示の●は対象外。マーカーの一覧は物体ごとに1回だけ集めて WeakMap に持つ(毎回全部をたどると重いので)。
-  const MARKER_SNAP_PX = 28, _mkCache = new WeakMap(); let _mkTmp = null; // _mkTmp は初回の呼び出しで作る(読み込み時にTHREEを使わない)
+  const MARKER_SNAP_PX = 16, // r167(60回目・マスター要望): ●の吸着(当たり判定)を28→16pxに小さく(オブジェクトを動かそうとして●をつかんでしまう事が多かった)
+     _mkCache = new WeakMap(); let _mkTmp = null; // _mkTmp は初回の呼び出しで作る(読み込み時にTHREEを使わない)
   function _findNearMarker(cx, cy) {
     let best = null, bd = MARKER_SNAP_PX;
     for (const root of placedObjects) {
@@ -4135,7 +4188,9 @@ window.addEventListener('message', function(ev) {
       raycaster.setFromCamera(mouse, camera);
       const intersects = raycaster.intersectObjects(placedObjects, true).filter(h => h.object.isMesh || h.object.isSprite);
       const _nm = _findNearMarker(e.clientX, e.clientY); // r149: ●の近く(吸着)
-      const pick = _nm ? _pickPlacedDrag([{ object: _nm }]) : _pickPlacedDrag(intersects); // r148: つかみ方の判定は _pickPlacedDrag に集約(旋回=水色●だけ・それ以外は移動)
+      const _pr = _pickPlacedDrag(intersects);
+      // r167: 本体(●以外)に直接当たっている時は移動を優先する(●の吸着より先)。●の吸着は、本体に当たっていない時と、●そのものに当たっている時だけ
+      const pick = (_pr && !_pr.rotate && !_pr.bodyRotate) ? _pr : (_nm ? _pickPlacedDrag([{ object: _nm }]) : _pr); // r148: つかみ方の判定は _pickPlacedDrag に集約(旋回=水色●だけ・それ以外は移動)
       if (pick) {
         const obj = pick.obj, upper = pick.upper;
         dragObj = obj; isDragging = false; controls.enabled = false;
@@ -4148,7 +4203,7 @@ window.addEventListener('message', function(ev) {
 
           upper.traverse(c => {
             if (c.userData.isDragMarker) {
-              c.scale.set(1.5, 1.5, 1.5);
+              c.scale.setScalar(1.5 * (c.userData.baseScale || 1)); // r167: 矢印を拡大した時は●を逆倍率にしてあるので、基準の大きさ(baseScale)に掛ける
               c.material.color.setHex(GRIP_RED);
               c.material.visible = true; // r164: ●は普段非表示。つかんでいる間は表示
             }
@@ -4447,7 +4502,7 @@ window.addEventListener('message', function(ev) {
       } else if (dragObj.userData.isBoomDragging) {
         dragObj.userData.dragUpper.traverse(c => {
           if (c.userData.isDragMarker) {
-            c.scale.set(1, 1, 1);
+            c.scale.setScalar(c.userData.baseScale || 1);
             c.material.color.setHex(c.userData.baseColor !== undefined ? c.userData.baseColor : GRIP_CYAN); // r164: 矢印・コーンはオレンジ
             if (!GRIP_ALWAYS_VISIBLE) c.material.visible = false; // r164: 普段は非表示
           }
@@ -4583,7 +4638,7 @@ window.addEventListener('message', function(ev) {
   function _moveObjectHit() {
     const hs = raycaster.intersectObjects(placedObjects, true).filter(h => h.object.isMesh || h.object.isSprite);
     const _nm = (typeof _findNearMarker === 'function' && typeof _lastPointerClientX === 'number') ? _findNearMarker(_lastPointerClientX, _lastPointerClientY) : null; // r149: ●の近く(吸着)
-    _hoverPick = _nm ? _pickPlacedDrag([{ object: _nm }]) : _pickPlacedDrag(hs); // pointerdown(つかみ)と同じ判定を使う=カーソルが変わる所と旋回できる所が必ず一致する
+    { const _pr = _pickPlacedDrag(hs); _hoverPick = (_pr && !_pr.rotate && !_pr.bodyRotate) ? _pr : (_nm ? _pickPlacedDrag([{ object: _nm }]) : _pr); } // pointerdown(つかみ)と同じ判定を使う(r167: 本体に直接当たっていれば移動優先)=カーソルが変わる所と旋回できる所が必ず一致する
     { let _o = _nm || (hs.length ? hs[0].object : null); while (_o && !_o.userData.isRoot) _o = _o.parent; _gripShowRoot((_o && _o.userData.type !== 'kotai') ? _o : null); } // r165: マウスが乗っているオブジェクト(●の近くも含む)の●を表示
     if (!hs.length) return null;
     let o = hs[0].object; while (o && !o.userData.isRoot) o = o.parent;
