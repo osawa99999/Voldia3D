@@ -1,3 +1,4 @@
+// 60回目: ラフター(16t/25t/60t)のタイヤを外側へ4cm(Zファイティング対策)。
 // 50回目(修正提案書v002 2B): createArrowMesh() を平らな矢印板+縦ビルボード(tiltGroup)に作り直し。ポールは倍率で伸びる。前版=orig/voldia_models_r153.js
 // 50回目(修正提案書v002 2A): createConeBar(n) に個数(2〜10)を追加。コーンとバーを2.0mずつずらして一列に並べる(n=2は従来と同じ形)。前版=orig/voldia_models_r152.js
 // ============================================================
@@ -525,7 +526,7 @@ const MIX_GEO = {
     else if (type === 'rt_60t') { l = 9.7; w = 2.78; h = 1.6; outR = 7.6; outSpan = 7.6; tZ = 3.2; upperL = 5.5; upperH = 1.0; cabH = 1.5; }
 
     const tR = 0.6;
-    const tD = (w / 2) - 0.2;
+    const tD = (w / 2) - 0.2 + 0.04; // 60回目(マスター指摘): タイヤの外側の面が車体の側面と同じ位置(w/2)でZファイティング(チカチカ)していた。タイヤを外へ4cmだけ出す(16t/25t/60tラフター共通)
 
     const chassis = new THREE.Mesh(new THREE.BoxGeometry(w, h, l), matCraneBody);
     chassis.position.set(0, tR + h / 2, 0);

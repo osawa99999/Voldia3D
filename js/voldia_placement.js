@@ -1,3 +1,4 @@
+// 60回目(r166): ①足場にもオレンジ●(先端側の端部の下部。載っている作業員も一緒に回る) ②オレンジ●のドラッグ中Shiftで45°刻み ③足場の開口ダイアログの案内文の改行 ④保存した.voldを開いて復元したオブジェクトは、着地するまで衝突判定なし(弾かれて消えるのを防ぐ)。※配置モードHTML=voldia_placement_v0108.html
 // 60回目(r165): ①●(水色・オレンジ)の表示タイミングを「マウスカーソルが3Dオブジェクトの上に乗っている間」に変更(●までマウスを動かす間に消えないよう外れても0.4秒残す) ②オブジェクトをクリックして15°回転する機能を削除(2か所)。※配置モードHTML=voldia_placement_v0107.html
 // 60回目(r164): 配置モードの回転グリップ(追加4)。①オレンジ●=オブジェクト全体を連続で回す(ボックス・ミニBH・各BH・各ブル・ラフター・クローラー・H鋼杭・ダンプ・生コン車・ポンプ車・作業員・誘導員)。位置は別アカ(AIS)案の表を採用 ②矢印・カラーコーンの●を水色→オレンジ ③水色・オレンジの●は普段は非表示で、マウスが近づいた時だけ表示(吸着28px。非表示の間はレイにも当たらない。タッチ専用端末は常時表示)。※配置モードHTML=voldia_placement_v0106.html
 // 58回目(r163): 配置モードの作業半径入力(テンキー)が、右クリックを離すと消える不具合の修正(r149の「右クリックでダイアログをキャンセル」が、ダイアログを開いた同じ右クリックの“離す”で効いていた)。押した時点でダイアログが開いていなかった場合は、離した時に閉じない。閉じるのは値入力後・もう一度の右クリック・Esc。
@@ -906,6 +907,7 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
         currentType = prevType; boxParams = prevBoxParams; boxColor = prevBoxColor; scaffoldParams = prevScfParams; coneCountParam = prevConeCount;
         mesh = placedObjects[placedObjects.length - 1];
       }
+      mesh.userData._noCollideLanding = true; // r166(60回目・マスター要望): 保存した.voldを開いて配置モードに入ると一斉に降ってきて、着地と同時に近くのオブジェクトと衝突→弾かれて消える事があった。復元したオブジェクトは着地するまで(落下中・着地時)オブジェクト同士の衝突判定をしない
       mesh.rotation.y = d.rotY || 0;
       mesh.userData.yaw = d.yaw || 0;
       mesh.userData.radiusValue = d.radiusValue || 0;
@@ -2176,8 +2178,10 @@ window.addEventListener('message', function(ev) {
   function _scfEditSyncUi(steps) { // 54回目: 段数に合わせて案内文と「2段まとめて」の有効/無効を切り替える
     const help = document.getElementById('scf-edit-help'), pair = document.getElementById('scf-edit-pair'), lab = document.getElementById('scf-edit-pairlabel');
     const two = steps === 2;
-    if (help) help.innerHTML = two ? '開けたい所を<b>ダブルクリック</b>（もう一度で元に戻る）。2段の足場で開けられるのは<b>最下段の1段だけ</b>です（暗い段は編集できません）。'
-                                   : '開けたい所を<b>ダブルクリック</b>（もう一度で元に戻る）。編集できるのは<b>最下段とその上の段</b>だけです（暗い段は編集できません）。';
+    // r166(60回目・マスター指摘): 案内文の改行が「編集できませ/ん）」と途中で切れていた。文ごとに行を分け、各行は途中で折り返さない
+    const _l1 = '<span style="white-space:nowrap;">開けたい所を<b>ダブルクリック</b>（もう一度で元に戻る）。</span>';
+    if (help) help.innerHTML = two ? _l1 + '<br><span style="white-space:nowrap;">2段の足場で開けられるのは<b>最下段の1段だけ</b>です（暗い段は編集できません）。</span>'
+                                   : _l1 + '<br><span style="white-space:nowrap;">編集できるのは<b>最下段とその上の段</b>だけです（暗い段は編集できません）。</span>';
     if (pair) pair.disabled = two;
     if (lab) lab.style.opacity = two ? '0.45' : '';
   }
@@ -3912,6 +3916,7 @@ window.addEventListener('message', function(ev) {
       case 'mx_10t': return [0, 0.25, 2.7, 0.25];
       case 'cp_10t': return [0, 0.25, 3.4, 0.25];
       case 'worker': case 'guard': return [0.5, 0.15, 0, 0.15];
+      case 'scaffold': return [SCF.W_SPAN * (root.userData.scfSpans || 1) / 2 + 0.5, 0.25, 0, 0.25]; // r166: 足場=長手(x)の先端側の端部・下部。端から0.5m離す(原点は足場の中心)
       case 'custom_box': return [0, 0.2, (root.userData.boxD || 1.0) / 2 + 0.5, 0.2]; // ボックスの奥行(z)の半分+0.5m
       case 'h_pile': { // 杭は上端が原点(下へ伸びる)。地面(その位置の地形の高さ)の少し上に置く。地形が取れなければ天端=GL+0.4 として計算
         let gy = -HPILE_TOP_Y;
@@ -3982,13 +3987,15 @@ window.addEventListener('message', function(ev) {
       }, GRIP_HIDE_DELAY_MS);
     }
   }
-  function _bodyRotateTo(obj, pt) { // オレンジ●のドラッグ中: マウスの地面上の点 pt の方向へ、●が向くようにルートのyawを決める
+  function _bodyRotateTo(obj, pt, snap45) { // オレンジ●のドラッグ中: マウスの地面上の点 pt の方向へ、●が向くようにルートのyawを決める。snap45(Shiftを押している間)=向きを45°単位にそろえる(r166)
     const g = obj.userData.bodyGrip; if (!g) return;
     const n = obj.userData.normal || new THREE.Vector3(0, 1, 0);
     const qN = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), n); // updateOrientation と同じ「斜面の傾き」(yawより外側)
     const v = pt.clone().sub(obj.position).applyQuaternion(qN.clone().invert());
     if (v.x * v.x + v.z * v.z < 1e-4) return; // 中心の真上は向きが決まらない
-    obj.userData.yaw = Math.atan2(v.x, v.z) - Math.atan2(g.position.x, g.position.z);
+    let yaw = Math.atan2(v.x, v.z) - Math.atan2(g.position.x, g.position.z);
+    if (snap45) yaw = Math.round(yaw / (Math.PI / 4)) * (Math.PI / 4); // r166: Shift=45°刻み(0°・45°・90°…。絶対の向き)
+    obj.userData.yaw = yaw;
     updateOrientation(obj);
   }
 
@@ -4150,6 +4157,7 @@ window.addEventListener('message', function(ev) {
           dragObj.userData.isBoomDragging = true; // 「旋回中」の共通フラグ(回転カーソルの維持・移動の抑止)
           dragObj.userData.isBodyRotating = true;
           dragObj.userData.bodyGrip = pick.hitObj;
+          if (obj.userData.type === 'scaffold' && !obj.userData._carry) obj.userData._carry = _scfCarryBegin(obj); // r166: 足場に載っている作業員も一緒に回す(移動と同じ仕組み)
           dragPlane.constant = -obj.position.y;
           pick.hitObj.scale.set(1.5, 1.5, 1.5);
           pick.hitObj.material.color.setHex(GRIP_RED);
@@ -4287,7 +4295,7 @@ window.addEventListener('message', function(ev) {
       
       if (intersectPt) {
         if (dragObj.userData.isBoomDragging) {
-          if (dragObj.userData.isBodyRotating) { _bodyRotateTo(dragObj, intersectPt); renderer.shadowMap.needsUpdate = true; return; } // r164: オレンジ●=全体回転
+          if (dragObj.userData.isBodyRotating) { _bodyRotateTo(dragObj, intersectPt, e.shiftKey); if (dragObj.userData.type === 'scaffold' && dragObj.userData._carry) _scfCarryApply(dragObj.userData._carry); renderer.shadowMap.needsUpdate = true; return; } // r164: オレンジ●=全体回転
           if (dragObj.userData.type === 'conebar') { _coneBarRotateTo(dragObj, intersectPt); renderer.shadowMap.needsUpdate = true; return; } // r152: カラーコーンは、芯のコーンを中心に全体を回す
           const upper = dragObj.userData.dragUpper;
           const localPt = intersectPt.clone().applyMatrix4(new THREE.Matrix4().copy(dragObj.matrixWorld).invert());
@@ -4430,9 +4438,11 @@ window.addEventListener('message', function(ev) {
         dragObj.userData.isBodyRotating = false; dragObj.userData.bodyGrip = null; dragObj.userData.isBoomDragging = false;
         _gripShowOnly(null); // 離したら●は隠す(マウスが●の近くなら、次のマウス移動でまた出る)
         if (!isDragging) { // 動かさずに離した=何もしない(水色●と同じ)
+          delete dragObj.userData._carry; // r166: 足場の準備(載っている作業員の記録)を捨てる
           dragObj = null; controls.enabled = true; renderer.shadowMap.needsUpdate = true;
           return;
         }
+        if (dragObj.userData.type === 'scaffold') { _scfUpdateShadowPosts(dragObj); _scfSettleWorkers(); } // r166: 足場を回した後の影柱・載っている作業員の整え(以前のクリック回転と同じ)
         // 動かした時は、離した所で通常の確定処理(重なりの回避・着地など。クリックの回転と同じ流れ)へ進む
       } else if (dragObj.userData.isBoomDragging) {
         dragObj.userData.dragUpper.traverse(c => {
@@ -4750,7 +4760,7 @@ window.addEventListener('message', function(ev) {
       
       if (drop.mesh.userData.type !== 'text_balloon' && drop.mesh.userData.type !== 'arrow') {
         drop.mesh.updateMatrixWorld(true);
-        if (checkOverlapSimple(drop.mesh)) {
+        if (!drop.mesh.userData._noCollideLanding && checkOverlapSimple(drop.mesh)) { // r166: 復元オブジェクトは衝突判定なし
           drop.isBouncing = true;
           drop.speed = -3; 
           drop.vx = (Math.random() - 0.5) * 2;
@@ -4770,7 +4780,7 @@ window.addEventListener('message', function(ev) {
           updateOrientation(drop.mesh);
           
           drop.mesh.updateMatrixWorld(true);
-          if (checkOverlapSimple(drop.mesh)) {
+          if (!drop.mesh.userData._noCollideLanding && checkOverlapSimple(drop.mesh)) { // r166: 復元オブジェクトは衝突判定なし
             drop.isBouncing = true;
             drop.speed = -3;
             drop.vx = (Math.random() - 0.5) * 2;
@@ -4784,6 +4794,7 @@ window.addEventListener('message', function(ev) {
         if (!kotaiVisible) resolveKotaiOverlap(drop.mesh); // r065: 構台非表示時は再表示時の衝突を先回りで回避
 
         drop.mesh.userData.isPlaced = true; 
+        delete drop.mesh.userData._noCollideLanding; // r166: 着地したら、以後は通常どおり衝突判定する
         fallingObjects.splice(i, 1); 
       } else if (drop.mesh.position.y < -50) {
         removeObject(drop.mesh);

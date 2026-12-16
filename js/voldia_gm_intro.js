@@ -7,6 +7,7 @@
       ④ 59回目: 躯体形状でも左のイラストは出したまま(躯体形状専用の絵=data/voldia_intro_img.js の INTRO_NORMAL_B64。①の光る範囲は根切形状の絵の①と同じREGIONS[1])。
    前提のid: gm-dlg / gm-intro-fig / gm-intro-img / gm-hl / gm-mode-normal / gm-mode-doboku / gl-offset-mm / conc-thick / global-overdig / slope-angle-row
    画像: data/voldia_intro_img.js の INTRO_DOBOKU_B64(別ファイル)。
+   60回目: 躯体形状ダイアログの最小高さ=根切形状の実測高さ(measureDobokuH/applyMinH)。
    ============================================================================ */
 (function () {
   'use strict';
@@ -66,6 +67,26 @@
       dlg.classList.toggle('gm-is-normal', isNormal);   // 59回目: 躯体形状のときだけ絵を上寄せにする(CSS)
       if (want && img.getAttribute('data-mode') !== (isNormal ? 'normal' : 'doboku')) { img.src = want; img.setAttribute('data-mode', isNormal ? 'normal' : 'doboku'); }
       img.alt = isNormal ? '断面図: ①現状地盤GL(天端・下端)' : '断面図: ①現状地盤GL ②捨てコン+砕石 ③余掘り ④法面角度';
+      applyMinH();
+    }
+    // 60回目(マスター指摘「躯体形状と根切形状のダイアログの高さがちょっと違う」): 以前は躯体形状の最小高さを固定値(546px)にしていたので、実際の根切形状の高さと数pxずれていた。
+    //   根切形状の「そのままの高さ」をその場で実測して(見えない複製で測る=画面は動かない・クリックもしない)、躯体形状の最小高さにする。
+    function measureDobokuH() {
+      var wrap = document.createElement('div');
+      wrap.style.cssText = 'position:fixed;left:-99999px;top:0;width:100vw;display:flex;visibility:hidden;pointer-events:none;';
+      var c = dlg.cloneNode(true);
+      c.classList.remove('gm-is-normal'); c.style.minHeight = '0';
+      c.querySelectorAll('.gm-doboku-only').forEach(function (r) { r.classList.remove('gm-off'); });  // 根切形状の行を全部出す
+      var info = c.querySelector('#gm-normal-info'); if (info) info.style.display = 'none';          // 躯体形状の説明は出さない
+      wrap.appendChild(c); document.body.appendChild(wrap);
+      var h = c.getBoundingClientRect().height;
+      document.body.removeChild(wrap);
+      return h;
+    }
+    function applyMinH() {
+      if (!dlg.classList.contains('gm-is-normal')) { dlg.style.minHeight = ''; return; }
+      var h = measureDobokuH();
+      if (h > 200) dlg.style.minHeight = Math.ceil(h) + 'px';   // 異常値(測れなかった)なら CSS の 546px のまま
     }
     syncMode();
     if (window.MutationObserver) {
@@ -74,7 +95,7 @@
     }
     // ダイアログが閉じる/再表示されたときにスポットライトが残らないように
     var ov = $('gm-overlay');
-    if (ov && window.MutationObserver) new MutationObserver(function () { focusN = hoverN = 0; apply(); }).observe(ov, { attributes: true, attributeFilter: ['style', 'class'] });
+    if (ov && window.MutationObserver) new MutationObserver(function () { focusN = hoverN = 0; apply(); if (ov.style.display === 'flex' || ov.style.display === 'block') applyMinH(); }).observe(ov, { attributes: true, attributeFilter: ['style', 'class'] }); // 60回目: 開くたびに高さも測り直す
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
