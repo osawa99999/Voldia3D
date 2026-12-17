@@ -1,3 +1,4 @@
+// 60回目(r167c): マスター指示でH鋼杭の「地形変更時の天端・長さの自動調整」を元に戻した(杭は置き直しの対象外。従来どおり天端は入力した高さのまま動かさない)。
 // 60回目(r167b): 地形差し替え後に、①浮いている物は落とし・埋まっている物は引き上げる保険(_relandPass。0.8秒後にもう1回) ②H鋼杭は天端を地面に合わせて動かした上で、下端が新しい地形の最深点に届くよう作り直し(GLが変わった時の天端・長さの自動調整) ③直した時は「🔄 地形が変わったので、配置済みのオブジェクト N 個の高さを合わせ直しました」と表示(出ない=置き直しが動いていない、の目印)。※配置モードHTML=voldia_placement_v0110.html
 // 60回目(r167): ①3Dイメージで根切GLを変えて配置モードに戻っても、配置済みオブジェクトが新しい地面の下に埋まらない(地形差し替え時に地面からの高さを保って置き直す) ②足場の上の作業員を保存→開き直しても足場の上に戻る(保存にy・地面からの高さを追加。足場は降らせずその場に置き、作業員は床板へ着地) ③矢印をダブルクリックで拡大しても●の大きさは一定 ④●の当たり判定(吸着)を28→16pxに縮小+本体に直接当たっていれば移動を優先。※配置モードHTML=voldia_placement_v0109.html
 // 60回目(r166): ①足場にもオレンジ●(先端側の端部の下部。載っている作業員も一緒に回る) ②オレンジ●のドラッグ中Shiftで45°刻み ③足場の開口ダイアログの案内文の改行 ④保存した.voldを開いて復元したオブジェクトは、着地するまで衝突判定なし(弾かれて消えるのを防ぐ)。※配置モードHTML=voldia_placement_v0108.html
@@ -3200,7 +3201,7 @@ window.addEventListener('message', function(ev) {
     scene.updateMatrixWorld(true);
     const list = [];
     placedObjects.forEach(o => {
-      if (o.userData.type === 'kotai' || fallingObjects.some(f => f.mesh === o)) return;
+      if (o.userData.type === 'kotai' || o.userData.type === 'h_pile' || fallingObjects.some(f => f.mesh === o)) return; // r167c: H鋼杭は対象外(マスター指示: 天端・長さは地形が変わっても従来どおり動かさない)
       const h = _terrainHitAt(o.position.x, o.position.z);
       if (h) list.push({ o, rel: o.position.y - h.point.y });
     });
@@ -3214,7 +3215,6 @@ window.addEventListener('message', function(ev) {
       if (!h) return;
       const ty = o.userData.type;
       o.position.y = h.point.y + rel;
-      if (ty === 'h_pile') o.userData.topY = o.position.y; // 杭は天端の高さも保存するので更新(長さ・●は下で作り直す)
       if (Math.abs(rel) < 0.05 && ty !== 'text_balloon' && ty !== 'arrow' && ty !== 'survey_flag') { // 地面に立っているものは、新しい地面の傾きにもそろえる
         const n = h.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
         o.userData.normal = n; updateOrientation(o);
@@ -3228,8 +3228,6 @@ window.addEventListener('message', function(ev) {
       const hs = fallRaycaster.intersectObjects(_getFloorMeshes(), true).filter(h => h.object.isMesh);
       if (hs.length) f.targetY = hs[0].point.y;
     });
-    // 杭は「天端=新しい高さ・下端=新しい地形の最深点」になるよう作り直す(GLが変わると最深点も変わるため。長さのままだと穴の上に浮く)
-    placedObjects.filter(o => o.userData.type === 'h_pile').forEach(o => _hpileSetTop(o, (typeof o.userData.topY === 'number') ? o.userData.topY : HPILE_TOP_Y));
     const _n = _relandPass();
     setTimeout(_relandPass, 800); // 念のため少し後にもう1回(地形側の後処理で高さが変わった場合に備える)
     const _moved = (list || []).filter(({ o, rel }) => placedObjects.includes(o)).length;

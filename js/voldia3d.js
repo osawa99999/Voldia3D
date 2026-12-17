@@ -1,3 +1,4 @@
+// r177(60回目): 3Dイメージのエッジ線(輪郭線)を少し太く。画面上のピクセル一定の方式に変更(EDGE_THICK_PX=0.6)。従来の「0.15%拡大した複製」は廃止。掘削側・既存躯体側の両方。透過スライダーとの連動は従来のまま。
 // r176(60回目): 鋭角警告ダイアログの赤い文の改行位置を変更(「…は削除します」/「（赤色表示にします）。」の2行に。旧は幅に合わせて『し』『ま』『す』の途中で折り返していた)。計算には影響しない表示のみの変更。前版=r175
 // r175(59回目): 完全内蔵の省略(_dropEnclosedFrustums)の『境界に接する・ほぼ入っている』許容を1mm→5mmに拡大(window._enclosedTolMm。既定5)。クチバシC3.vold=三角形の3頂点がそれぞれ別の深い図形(多角形・四角形)の中にあり、2図形の和には完全に入るのに、図形どうしの継ぎ目が補正で4〜8mmずれて(四角形が微小に傾く)いて、1mm余裕では和に入りきらず省かれなかった。5mmなら省かれる(体積は『三角形を除いた形』と一致)。既存228ケース(ランダム・山留/紫/グレー・建築基礎)の出力は変わらない。前版=r174
 // r174(59回目): 垂直(noSlope=紫・グレー)の余掘り輪郭のミター限界を1.5→3に変更(offsetPolygonを呼ぶ2か所=土量計算の輪郭とフラスタム体積)。限界1.5だと内角約84°未満の角で『簡易ベベル(頂点1個を d×sin(内角/2) だけ動かす)』になり、その角に接する辺の余掘りが不足していた(紫の台形(角80°)−8.4%・五角形−8.7%・三角形−22〜−26%。青の法面は限界5で正常)。限界3なら内角約40°(鋭角警告の下限)まで余掘りが正しく出る。既存20ケース・山留/紫/グレー48ケースの出力は2ケース以外バイト一致。前版=r173
@@ -4916,6 +4917,28 @@ async function initThree_watertight(unionGeoms, indivGeoms, frustums, isDoboku, 
   // r113: メッシュ(基準グリッド)のON/OFFは再計算をまたいで保持される(window._baseGridVisible)ので、ボタン色もそれに合わせる
   { const _gridBtn = document.getElementById('btn-base-grid-toggle'); if(_gridBtn) _gridBtn.classList.toggle('on', window._baseGridVisible === true); }
 
+  // r177(60回目): 画面上のピクセルで一定の太さにする線の補助。WebGLの線は常に1px固定なので、同じ線を数px(EDGE_THICK_PX)ずらして重ねて太く見せる。
+  const EDGE_THICK_PX = 0.6; // ★太さの調整はここ(CSSピクセル。0=従来の細さ・大きいほど太い)。0.6で約2px幅
+  const _edgeV2 = new THREE.Vector2();
+  function _edgeOffsets(){ const d = EDGE_THICK_PX; return d > 0 ? [[d,0],[-d,0],[0,d],[0,-d]] : []; }
+  function _edgePxPatch(mat){ // 頂点シェーダの最後に「画面上で uPxOff(px)だけずらす」1行を足す(色・透明度は従来のまま=スライダー連動もそのまま)
+    mat.onBeforeCompile = function(sh){
+      sh.uniforms.uPxOff = { value: new THREE.Vector2() }; sh.uniforms.uRes = { value: new THREE.Vector2(1, 1) };
+      sh.vertexShader = 'uniform vec2 uPxOff;\nuniform vec2 uRes;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n  gl_Position.xy += uPxOff * 2.0 / uRes * gl_Position.w;');
+      mat.userData._sh = sh;
+    };
+    mat.customProgramCacheKey = function(){ return 'voldia_edge_px_v1'; };
+    mat.needsUpdate = true;
+  }
+  function _edgePxObj(obj, dx, dy){ // この線を描く直前に、ずらし量と画面サイズを材質へ渡す(同じ材質を共有する複数の線で、それぞれ別のずらし量にするため毎回アップロードを指示)
+    obj.onBeforeRender = function(renderer, scene, camera, geometry, material){
+      const sh = material.userData && material.userData._sh; if(!sh) return;
+      const pr = renderer.getPixelRatio(); renderer.getDrawingBufferSize(_edgeV2);
+      sh.uniforms.uPxOff.value.set(dx * pr, dy * pr); sh.uniforms.uRes.value.copy(_edgeV2);
+      material.uniformsNeedUpdate = true;
+    };
+  }
+
   // v0.0015: AIS提案①②採用
   // ①「1pxの壁」突破: 擬似太線テクニック（同じLineSegmentsを微小オフセットで3回重ね描画）
   // ②対比色: 暖色面に対し「ディープネイビー」をベースに採用（同化を防ぐ）
@@ -4957,26 +4980,18 @@ async function initThree_watertight(unionGeoms, indivGeoms, frustums, isDoboku, 
   navyEdges.renderOrder = 2;
   edgeGroup.add(navyEdges);
 
-  // 擬似太線レイヤー（中心から法線方向に微小押し出し　＝　頂点法線を使わずスケールで近似）
+  // r177(60回目・マスター要望「3Dイメージのエッジの線を少し太く」): 従来の「重心基準で0.15%拡大した複製」は、敷地が小さいと効果がほぼ無く、大きいと場所によって太さがばらついた。
+  //   画面上のピクセルで一定の太さになる方式に変更: 同じ線(_edgeBaseGeo)を、画面上で上下左右に EDGE_THICK_PX だけずらして重ね描きする(頂点シェーダで clip座標を px 分ずらす)。
+  //   線の材質は従来どおり _edgeMat(本線)・_edgeMat2(ずらした線)の2つのまま=透過スライダーとの連動(_edgeMaterials[0]/[1])は変わらない。太さを変える時は EDGE_THICK_PX だけ。
   const _edgeMat2 = _edgeMat.clone();
   _edgeMat2.opacity = 0.6;
-  // r002改修: 従来は navyEdgesThick.scale.set() をワールド原点(0,0,0)基準で適用していたため、
-  // 敷地の描画座標が原点から離れているほど(実案件では原点から数十m離れることが普通)、
-  // スケール分の位置ズレが大きくなり(距離×0.15%)、輪郭線が本来の位置から数cm単位で
-  // 浮いて見える不具合の一因になっていた(既存躯体オブジェクトの直近にズレた線が
-  // 「乗って見える」現象と一致する可能性が高い)。ジオメトリ自身の重心(センター)を
-  // 基準にスケールするよう、複製ジオメトリを重心分だけ原点へ寄せてからobject側の
-  // position.copy(center)で元の位置に戻す方式に変更。距離に依存しない正しい太線化になる。
-  const _edgeBox = new THREE.Box3().setFromBufferAttribute(_edgeBaseGeo.attributes.position);
-  const _edgeCenter = new THREE.Vector3();
-  _edgeBox.getCenter(_edgeCenter);
-  const _edgeThickGeo = _edgeBaseGeo.clone();
-  _edgeThickGeo.translate(-_edgeCenter.x, -_edgeCenter.y, -_edgeCenter.z);
-  const navyEdgesThick = new THREE.LineSegments(_edgeThickGeo, _edgeMat2);
-  navyEdgesThick.position.copy(_edgeCenter);
-  navyEdgesThick.scale.set(1.0015, 1.0015, 1.0015); // ごく僅かに拡大して輪郭を太く見せる(重心基準)
-  navyEdgesThick.renderOrder = 1;
-  edgeGroup.add(navyEdgesThick);
+  _edgePxPatch(_edgeMat); _edgePxPatch(_edgeMat2);
+  _edgePxObj(navyEdges, 0, 0);
+  _edgeOffsets().forEach(([dx,dy])=>{
+    const _ln = new THREE.LineSegments(_edgeBaseGeo, _edgeMat2); // ジオメトリは共有(複製しない)
+    _ln.renderOrder = 1; _edgePxObj(_ln, dx, dy);
+    edgeGroup.add(_ln);
+  });
   _edgeMaterials = [_edgeMat, _edgeMat2]; // r038: 透過スライダー連動用に参照保持
   // r117(41回目・マスター指摘): 既存躯体(グレーの箱)にもエッジ線を付ける。従来は掘削側(navyEdges)にしか線が無く、
   //   3Dの透過を上げると既存躯体だけ輪郭が消えて見えなくなっていた。掘削側と同じ線マテリアル(_edgeMat/_edgeMat2)を共有するので、
@@ -4988,13 +5003,12 @@ async function initThree_watertight(unionGeoms, indivGeoms, frustums, isDoboku, 
         const _esEdges = new THREE.LineSegments(_esEdgeGeo, _edgeMat);
         _esEdges.renderOrder = 2;
         existingStructMesh.add(_esEdges);
-        // 擬似太線(掘削側と同じ作り: 重心基準でごく僅かに拡大した複製)
-        const _esBox = new THREE.Box3().setFromBufferAttribute(_esEdgeGeo.attributes.position);
-        const _esCenter = new THREE.Vector3(); _esBox.getCenter(_esCenter);
-        const _esThickGeo = _esEdgeGeo.clone(); _esThickGeo.translate(-_esCenter.x, -_esCenter.y, -_esCenter.z);
-        const _esEdgesThick = new THREE.LineSegments(_esThickGeo, _edgeMat2);
-        _esEdgesThick.position.copy(_esCenter); _esEdgesThick.scale.set(1.0015, 1.0015, 1.0015); _esEdgesThick.renderOrder = 1;
-        existingStructMesh.add(_esEdgesThick);
+        // 太線(掘削側と同じ作り: 画面上で上下左右にずらした複製。r177)
+        _edgePxObj(_esEdges, 0, 0);
+        _edgeOffsets().forEach(([dx,dy])=>{
+          const _l2 = new THREE.LineSegments(_esEdgeGeo, _edgeMat2); _l2.renderOrder = 1; _edgePxObj(_l2, dx, dy);
+          existingStructMesh.add(_l2);
+        });
       }
     } catch(e) {
       console.warn('[既存躯体エッジ] 生成に失敗したため、線なしで続行します:', e);
