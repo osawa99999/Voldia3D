@@ -1,3 +1,4 @@
+// 60回目(r167b): 地形差し替え後に、①浮いている物は落とし・埋まっている物は引き上げる保険(_relandPass。0.8秒後にもう1回) ②H鋼杭は天端を地面に合わせて動かした上で、下端が新しい地形の最深点に届くよう作り直し(GLが変わった時の天端・長さの自動調整) ③直した時は「🔄 地形が変わったので、配置済みのオブジェクト N 個の高さを合わせ直しました」と表示(出ない=置き直しが動いていない、の目印)。※配置モードHTML=voldia_placement_v0110.html
 // 60回目(r167): ①3Dイメージで根切GLを変えて配置モードに戻っても、配置済みオブジェクトが新しい地面の下に埋まらない(地形差し替え時に地面からの高さを保って置き直す) ②足場の上の作業員を保存→開き直しても足場の上に戻る(保存にy・地面からの高さを追加。足場は降らせずその場に置き、作業員は床板へ着地) ③矢印をダブルクリックで拡大しても●の大きさは一定 ④●の当たり判定(吸着)を28→16pxに縮小+本体に直接当たっていれば移動を優先。※配置モードHTML=voldia_placement_v0109.html
 // 60回目(r166): ①足場にもオレンジ●(先端側の端部の下部。載っている作業員も一緒に回る) ②オレンジ●のドラッグ中Shiftで45°刻み ③足場の開口ダイアログの案内文の改行 ④保存した.voldを開いて復元したオブジェクトは、着地するまで衝突判定なし(弾かれて消えるのを防ぐ)。※配置モードHTML=voldia_placement_v0108.html
 // 60回目(r165): ①●(水色・オレンジ)の表示タイミングを「マウスカーソルが3Dオブジェクトの上に乗っている間」に変更(●までマウスを動かす間に消えないよう外れても0.4秒残す) ②オブジェクトをクリックして15°回転する機能を削除(2か所)。※配置モードHTML=voldia_placement_v0107.html
@@ -3213,7 +3214,7 @@ window.addEventListener('message', function(ev) {
       if (!h) return;
       const ty = o.userData.type;
       o.position.y = h.point.y + rel;
-      if (ty === 'h_pile') { o.userData.topY = o.position.y; o.children.filter(c => c.userData && c.userData.isBodyGrip).forEach(c => o.remove(c)); _setupGrips(o); } // 杭は天端の高さも保存するので更新し、●も付け直す
+      if (ty === 'h_pile') o.userData.topY = o.position.y; // 杭は天端の高さも保存するので更新(長さ・●は下で作り直す)
       if (Math.abs(rel) < 0.05 && ty !== 'text_balloon' && ty !== 'arrow' && ty !== 'survey_flag') { // 地面に立っているものは、新しい地面の傾きにもそろえる
         const n = h.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(h.object.matrixWorld)).normalize();
         o.userData.normal = n; updateOrientation(o);
@@ -3227,7 +3228,36 @@ window.addEventListener('message', function(ev) {
       const hs = fallRaycaster.intersectObjects(_getFloorMeshes(), true).filter(h => h.object.isMesh);
       if (hs.length) f.targetY = hs[0].point.y;
     });
+    // 杭は「天端=新しい高さ・下端=新しい地形の最深点」になるよう作り直す(GLが変わると最深点も変わるため。長さのままだと穴の上に浮く)
+    placedObjects.filter(o => o.userData.type === 'h_pile').forEach(o => _hpileSetTop(o, (typeof o.userData.topY === 'number') ? o.userData.topY : HPILE_TOP_Y));
+    const _n = _relandPass();
+    setTimeout(_relandPass, 800); // 念のため少し後にもう1回(地形側の後処理で高さが変わった場合に備える)
+    const _moved = (list || []).filter(({ o, rel }) => placedObjects.includes(o)).length;
+    if (_moved > 0 || _n > 0) showToast('🔄 地形が変わったので、配置済みのオブジェクト ' + Math.max(_moved, _n) + ' 個の高さを合わせ直しました');
     renderer.shadowMap.needsUpdate = true;
+  }
+  // r167b: 地形差し替え後の保険。地面から浮いている物は落とし(着地)、地面に埋まっている物は引き上げる(着地と同じ「真上から最初に当たる面」で判定)。
+  //   作業員は足場の床板の上にいる事があるので「浮いている時に落とす」だけ(足場の下にいる作業員を床板へ持ち上げない)。杭・吹き出し・矢印・構台は対象外。戻り値=直した個数
+  function _relandPass() {
+    let n = 0;
+    scene.updateMatrixWorld(true);
+    placedObjects.forEach(o => {
+      const ty = o.userData.type;
+      if (ty === 'kotai' || ty === 'h_pile' || ty === 'text_balloon' || ty === 'arrow') return;
+      if (fallingObjects.some(f => f.mesh === o)) return;
+      fallRaycaster.set(new THREE.Vector3(o.position.x, 1000, o.position.z), new THREE.Vector3(0, -1, 0));
+      const hs = fallRaycaster.intersectObjects(_floorsForType(ty), true).filter(h => h.object.isMesh);
+      if (!hs.length) return;
+      const fy = hs[0].point.y, dy = o.position.y - fy;
+      if (dy > 0.15) { // 浮いている→落とす
+        o.userData.isPlaced = false; o.userData._noCollideLanding = true;
+        fallingObjects.push({ mesh: o, targetY: fy, normal: new THREE.Vector3(0, 1, 0), speed: 0, isBouncing: false, vx: 0, vz: 0 }); n++;
+      } else if (dy < -0.15 && ty !== 'worker') { // 埋まっている→引き上げる
+        o.position.y = fy; o.updateMatrixWorld(true); if (ty === 'scaffold') _scfUpdateShadowPosts(o); n++;
+      }
+    });
+    if (n > 0) renderer.shadowMap.needsUpdate = true;
+    return n;
   }
   function _getFloorMeshes(){
     // r065: 構台は地形の「代わり」ではなく「追加の面」。組み合わせて渡すことで
