@@ -1567,10 +1567,21 @@ function _evRunAnalysis(mode, glbArrayBuffer){
           }
         });
 
+        // r050(61回目): 段差帯の数量算入(Excel求積だけ・earthworkだけ)。
+        //  深さの違う2つの面が隣り合うと、その間に「段差×法面勾配」幅の細い法面(例: 段差50mm×1:0.577=幅29mm)ができる。
+        //  この帯は本物の面(他の面と重ならず隙間を埋める・メッシュ体積に含まれる)なのに、上のスリバー判定(高さ<60mm)で数量から外れ、
+        //  体積が1〜数%欠けていた(Voldia_Earthworkexport_261218_1405: 10枚=0.249m²・0.418m³=1.34%)。
+        //  ただし同じスリバー判定は、山留(noSlope)のテーパーハックが作る偽物の縮退三角形(高さ10〜41mm)を弾く役目も持つので、
+        //  「外した面を全部足す」ことはしない。次の2条件を両方満たす面だけを、別行「段差帯」として足す(判定条件・クラスタ・サブフェイス・他の出力は無変更):
+        //   ①傾きが通常の法面と一致(|法線y|の差<=0.005) ②3辺とも他の面と1:1でつながっている(GL上の縁の辺は可)=壁(IGNORE)に接する偽物は開いた辺になるので落ちる。
+        //  切り戻し: window._evCountStepStrips=false (従来どおり外れる)。
+        const _evStepStripOn=(mode==='earthwork') && !(typeof window!=='undefined' && window._evCountStepStrips===false);
+        const _evSliverAll=[];
+        const _evKeptRoots=new Set();
         const clusters={};
         faces.forEach(f=>{
           const rootId=uf.find(f.id);
-          if(!clusters[rootId]) clusters[rootId]={type:f.type, projArea:0, hSum:0, hasConvex:false, hasConcave:false, faceCount:0, groupedFaces:[], renderFaces:[]};
+          if(!clusters[rootId]) clusters[rootId]={rootId:rootId, type:f.type, projArea:0, hSum:0, hasConvex:false, hasConcave:false, faceCount:0, groupedFaces:[], renderFaces:[]};
           const c=clusters[rootId];
           // ★32回目セッション追記2: マスター実機報告「PNGで4-2と4-3の間に分割線が
           // 残る」への対応。前回の修正は「面積・高さ集計」と「隣接グラフの橋渡し」の
@@ -1581,8 +1592,8 @@ function _evRunAnalysis(mode, glbArrayBuffer){
           // 「coplanarな内部辺は自動省略される」仕組みが、隙間のせいで機能しなかった
           // だけ)。renderFacesにはスリバーも含めて隙間なく埋め、面積・高さ集計と
           // Excel/PDFのサブフェイス行(groupedFaces)からは引き続き除外する。
-          c.renderFaces.push(f);
-          if(f.isSliver) return;
+          c.renderFaces.push(f); f._evRoot=rootId;
+          if(f.isSliver){ _evSliverAll.push(f); return; }
           c.projArea+=f.projArea; c.hSum+=f.calcHeight*f.projArea; c.faceCount++;
           c.groupedFaces.push(f);
           if(f.hasConvex) c.hasConvex=true;
@@ -1604,6 +1615,7 @@ function _evRunAnalysis(mode, glbArrayBuffer){
           // 基準面上にある=この面が寄与する柱体積は実質0」を正しく表しており、
           // 除外の理屈はearthwork側と同じ。
           if(avgH<=0.001) return;
+          _evKeptRoots.add(c.rootId);   // r050: このクラスタは描画される(=中のスリバーも描画済み)
 
           let hSeed=calcId*15485863;
           hSeed=(hSeed^(hSeed>>>13))*2654435761;
@@ -1734,11 +1746,97 @@ function _evRunAnalysis(mode, glbArrayBuffer){
           totalVolume+=volume;
         });
 
+        // ---- r050(61回目): 段差帯(別行)。判定条件の根拠はこのブロックの上の説明を参照 ----
+        let _evStepStat=null;
+        if(_evStepStripOn && _evSliverAll.length && _evAnalysisData.length>0){
+          const refNy=[]; // 通常の法面(スリバーでない)の|法線y|
+          faces.forEach(f=>{ if(f.type==='SLOPE' && !f.isSliver) refNy.push(Math.abs(f.normal.y)); });
+          const onRim=(v)=>Math.abs(v.y-z0)<0.001;   // GL(上端)の縁
+          const edgeOK=(a,b)=>{
+            const ha=_evHashVertex(a), hb=_evHashVertex(b);
+            const list=edges[ha<hb?`${ha}|${hb}`:`${hb}|${ha}`];
+            if(list && list.length===2) return true;
+            return !!(list && list.length===1 && onRim(a) && onRim(b));
+          };
+          const strips=[]; let rejected=0;
+          _evSliverAll.forEach(f=>{
+            const ny=Math.abs(f.normal.y);
+            const tiltOK=refNy.some(r=>Math.abs(r-ny)<=0.005);
+            if(tiltOK && edgeOK(f.v0,f.v1) && edgeOK(f.v1,f.v2) && edgeOK(f.v2,f.v0)) strips.push(f); else rejected++;
+          });
+          if(strips.length){
+            const no=calcId++;
+            let sumS=0, sumV=0;
+            const subFacesData=[];
+            strips.forEach((f,idx)=>{
+              const subS=f.projArea, subH=f.calcHeight, subV=subS*subH;   // K=1: 体積=平面積×平均深さ(クラスタの行と同じ式)
+              sumS+=subS; sumV+=subV;
+              const sd=(a,b)=>Math.sqrt((b.x-a.x)*(b.x-a.x)+(b.z-a.z)*(b.z-a.z));
+              const h0=z0-f.v0.y, h1=z0-f.v1.y, h2=z0-f.v2.y;
+              subFacesData.push({subNo:`${no}-${idx+1}`, id:f.id,
+                areaFormula:`${sd(f.v0,f.v1).toFixed(3)}+${sd(f.v1,f.v2).toFixed(3)}+${sd(f.v2,f.v0).toFixed(3)}`,
+                hFormula:`(${h0.toFixed(3)} + ${h1.toFixed(3)} + ${h2.toFixed(3)}) / 3 / 1.000`,
+                S:subS, H:subH, K:1, V:subV});
+            });
+            // 描画: 通常のクラスタとして描かれなかった(=PNG/PDFに白い隙間として残っていた)帯だけを、1つのグループとして描く
+            const orphans=strips.filter(f=>!_evKeptRoots.has(f._evRoot));
+            let hSeed=no*15485863; hSeed=(hSeed^(hSeed>>>13))*2654435761; hSeed=(hSeed^(hSeed>>>15));
+            const hue=(hSeed>>>0)/4294967296;
+            const hlColor=new THREE.Color().setHSL(hue,0.85,0.55);
+            const biggest=(arr)=>arr.reduce((m,f)=>f.projArea>m.projArea?f:m, arr[0]);
+            if(orphans.length){
+              const positions=[];
+              orphans.forEach(f=>{ positions.push(f.v0.x,f.v0.y,f.v0.z, f.v1.x,f.v1.y,f.v1.z, f.v2.x,f.v2.y,f.v2.z); });
+              const geom=new THREE.BufferGeometry();
+              geom.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
+              geom.computeVertexNormals();
+              const mat=new THREE.MeshLambertMaterial({color:hlColor, side:THREE.DoubleSide, transparent:true, opacity:75/100, depthWrite:true});
+              const mesh=new THREE.Mesh(geom,mat);
+              const edgesGeo=new THREE.EdgesGeometry(geom);
+              const edgeMat=new THREE.LineBasicMaterial({color:0x222222, linewidth:1});
+              const _evLineW=_evModelScaleSize*0.0008;
+              [[0,0],[_evLineW,0],[-_evLineW,0],[0,_evLineW],[0,-_evLineW]].forEach(([ox,oz])=>{
+                const ln=new THREE.LineSegments(edgesGeo, edgeMat); ln.position.set(ox,0,oz); mesh.add(ln);
+              });
+              _evResultGroup.add(mesh);
+              const fineWireGeo=new THREE.WireframeGeometry(geom);
+              const fineWireMat=new THREE.LineBasicMaterial({color:0x555555, linewidth:1, transparent:true, opacity:0.8});
+              const _evFineLineW=_evModelScaleSize*0.0003;
+              [[0,0],[_evFineLineW,0],[-_evFineLineW,0]].forEach(([ox,oz])=>{
+                const fln=new THREE.LineSegments(fineWireGeo, fineWireMat); fln.position.set(ox, mesh.position.y, oz); _evFineLineGroup.add(fln);
+              });
+            }
+            const lf=biggest(orphans.length?orphans:strips);
+            let objScale=Math.sqrt(sumS)*0.6;
+            objScale=Math.max(_evModelScaleSize*0.025, Math.min(_evModelScaleSize*0.10, objScale));
+            const labelSprite=_evCreateNumberLabel(no, objScale, true);
+            labelSprite.position.set((lf.v0.x+lf.v1.x+lf.v2.x)/3, (lf.v0.y+lf.v1.y+lf.v2.y)/3+(_evModelScaleSize*0.02), (lf.v0.z+lf.v1.z+lf.v2.z)/3);
+            _evResultGroup.add(labelSprite);
+            strips.forEach(f=>{
+              const subS=f.projArea;
+              if(subS>_evTotalModelArea*0.0001){
+                const sub=subFacesData[strips.indexOf(f)];
+                let tinyScale=Math.sqrt(subS)*0.2;
+                tinyScale=Math.max(_evModelScaleSize*0.005, Math.min(_evModelScaleSize*0.02, tinyScale));
+                _evPendingSubLabels.push({fcx:(f.v0.x+f.v1.x+f.v2.x)/3, fcy:(f.v0.y+f.v1.y+f.v2.y)/3, fcz:(f.v0.z+f.v1.z+f.v2.z)/3, subNo:sub.subNo, tinyScale});
+              }
+            });
+            _evAnalysisData.push({no, type:'段差帯(細い法面)', location:`段差の細い法面 (面数:${strips.length})`, S:sumS, H:sumV/sumS, K:1, volume:sumV,
+              note:'深さの違う隣接部の段差の細い法面。薄い面(スリバー判定)のため従来は数量から外れていたが、体積保存のため別行で加算 (体積=平面積×平均深さ)',
+              color:'#'+hlColor.getHexString(), subFaces:subFacesData});
+            totalVolume+=sumV;
+            _evStepStat={n:strips.length, rejected, S:sumS, V:sumV, drawn:orphans.length};
+            console.log(`[STEP-STRIP] 段差帯 ${strips.length}面を別行(No.${no})に加算: 平面積${sumS.toFixed(4)}㎡ 体積${sumV.toFixed(4)}㎥ / 条件外で従来どおり除外 ${rejected}面`);
+          }else if(rejected){
+            console.log(`[STEP-STRIP] 段差帯の条件を満たす面なし(スリバー ${rejected}面は従来どおり除外)`);
+          }
+        }
+
         // r091(24回目・追加チェック項目1): 全サブラベル候補が出揃ったので、
         // 平面図(XZ)上での重なりを検出してずらし、実際にスプライト/引出線を生成する。
         _evResolveAndPlaceSubLabels();
 
-        resolve({totalVolume, count:_evAnalysisData.length});
+        resolve({totalVolume, count:_evAnalysisData.length, stepStrips:_evStepStat});
       }catch(err){ reject(err); }
     }, (err)=>reject(err));
   });
