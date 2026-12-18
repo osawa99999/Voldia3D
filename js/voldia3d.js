@@ -3382,44 +3382,39 @@ function toggleRectTable(){
 // (mode==='doboku')時のみ、fsの各frustumのD(深さ)に本値をそのまま加算する
 // (runCalc()内、天端0正規化の直後)。通常計算・配置モードへの反映は別途相談(次の段階)。
 window._glOffsetMm = 0;
+function _glDispM(mm){ return mm===0 ? '+0' : _mSigned(mm); } // 61回目: GLの表示(m・符号つき。0は+0)
 function onGlOffsetChange(){
+  // 61回目(単位の統一): 入力はm(小数3桁=1mm単位・4桁目は四捨五入)。内部の window._glOffsetMm は従来どおりmmの整数。
   const el = document.getElementById('gl-offset-mm');
-  const v = el.value.trim();
+  const v = _mmToAscii(el.value).replace(/,/g,'');
   if(v===''){
     window._glOffsetMm = 0;
     el.value = '+0';
     return;
   }
-  if(!/^[+-]?\d+$/.test(v)){
-    toast('⚠️ GLオフセットは数値で入力してください（例: 200 / -200）');
-    el.value = (window._glOffsetMm>=0?'+':'')+window._glOffsetMm;
+  const parsed = _mStrToMm(v);
+  if(parsed===null){
+    toast('⚠️ GLオフセットは数値で入力してください（例: 0.2 / -0.2）');
+    el.value = _glDispM(window._glOffsetMm);
     return;
   }
-  const parsed = parseInt(v, 10);
   // r091(24回目・追加チェック項目2): 描画済みオブジェクトの下端の最小値より低い
   // GLオフセットは、どのオブジェクトとも交わらない位置に「現状地盤」を置くことに
-  // なり物理的に無意味なため、入力を弾く。
-  // 新11(2026-08-28 引継ぎ18回目マスター指示): 旧実装は上限をsh.topLevel(天端)の
-  // 最大値から計算していたが、topLevelは未設定オブジェクトでは0にフォールバックする
-  // フィールドであり、大量のオブジェクトの中に1つでも天端未設定/想定外の値がある
-  // 場合に上限が実態とズレ、正当な入力値まで断続的に弾かれる不具合の原因になって
-  // いた(1300オブジェクト規模のテストデータで発覚)。マスター指示により、上限は
-  // オブジェクトの天端値に依存しない固定値(65535mm)に変更し、下限のみオブジェクト
-  // 実データ(最低下端)から算出する。GLが高すぎてオブジェクトが土に埋まるケースは
-  // 許容する(描いた側の責任とする)。
+  // なり物理的に無意味なため、入力を弾く。上限はオブジェクトの天端値に依存しない固定値(65535mm)。
+  // (新11・18回目マスター指示)。GLが高すぎてオブジェクトが土に埋まるケースは許容する。
   const GL_OFFSET_MAX_MM = 65535;
   const enabledShapes = (typeof shapes!=='undefined' ? shapes : []).filter(sh=>sh.enabled!==false);
   if(enabledShapes.length){
     const bottoms = enabledShapes.map(sh=>parseFloat(sh.depthBeam)).filter(n=>!isNaN(n));
     const minBottom = bottoms.length ? Math.min(...bottoms) : -GL_OFFSET_MAX_MM;
     if(parsed > GL_OFFSET_MAX_MM || parsed < minBottom){
-      toast(`⚠️ GLオフセットは ${minBottom}〜${GL_OFFSET_MAX_MM}mm の範囲で入力してください（下限は描画済みオブジェクトの下端最小値）`);
-      el.value = (window._glOffsetMm>=0?'+':'')+window._glOffsetMm;
+      toast(`⚠️ GLオフセットは ${_mFormat(minBottom)}〜${_mFormat(GL_OFFSET_MAX_MM)}m の範囲で入力してください（下限は描画済みオブジェクトの下端最小値）`);
+      el.value = _glDispM(window._glOffsetMm);
       return;
     }
   }
   window._glOffsetMm = parsed;
-  el.value = (window._glOffsetMm>=0?'+':'')+window._glOffsetMm; // 常に符号を表示
+  el.value = _glDispM(window._glOffsetMm); // 常に符号を表示
 }
 function updMeshOpacity(val){
   const op=parseInt(val)/100;
@@ -4393,8 +4388,8 @@ async function runCalc(mode){
         ${existingOverlapM3>0 ? `
         <div class="di"><span>(A)掘削のみ合計</span><span class="dv">${excavOnlyM3.toFixed(3)} m³</span></div>
         <div class="di"><span>(B)既存躯体重複</span><span class="dv warn">-${existingOverlapM3.toFixed(3)} m³</span></div>` : ''}
-        <div class="di"><span>捨コン+砕石</span><span class="dv hi">+${concVal}mm 適用済</span></div>
-        ${window._glOffsetMm ? `<div class="di"><span>現状地盤GL</span><span class="dv hi">${window._glOffsetMm>=0?'+':''}${window._glOffsetMm}mm 適用済</span></div>` : ''}`;
+        <div class="di"><span>捨コン+砕石</span><span class="dv hi">+${_mFormat(concVal)}m 適用済</span></div>
+        ${window._glOffsetMm ? `<div class="di"><span>現状地盤GL</span><span class="dv hi">${_glDispM(window._glOffsetMm)}m 適用済</span></div>` : ''}`;
       document.getElementById('rect-table-wrap').style.display='none';
     }else{
       _setResVolBig(`≒${_formatVolM3(unionM3)}`);
@@ -4413,7 +4408,7 @@ async function runCalc(mode){
       const tr = document.createElement('tr');
       tr.innerHTML = `<td>No.${i+1}</td>
         <td>${f.area.toFixed(4)}</td>
-        <td>${f.D.toFixed(0)}${mode==='doboku' ? `<span style="color:#4fc3f7"> (+${concVal})</span>` : ''}</td>
+        <td>${(f.D/1000).toFixed(3)}${mode==='doboku' ? `<span style="color:#4fc3f7"> (+${_mFormat(concVal)})</span>` : ''}</td>
         <td class="rn">${mode==='doboku' ? '---' : singleVols[i].toFixed(3)}</td>`;
       tbody.appendChild(tr);
     });

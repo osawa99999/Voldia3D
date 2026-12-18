@@ -192,7 +192,7 @@ async function applyVoldData(data, opts){
     const _g = (typeof data.glOffsetMm==='number' && !isNaN(data.glOffsetMm)) ? Math.round(data.glOffsetMm) : 0;
     window._glOffsetMm = _g;
     const _glEl = document.getElementById('gl-offset-mm');
-    if(_glEl) _glEl.value = (_g>=0?'+':'') + _g;
+    if(_glEl) _glEl.value = _glDispM(_g); // 61回目: 表示はm
   }
   // r042(40回目): 作成方法(calcMode)を復元。キーが無い旧ファイルは既定(59回目から躯体形状)に戻す(GLと同じく「読込=状態を確定」扱い)。
   {
@@ -298,7 +298,7 @@ function importCSV(){
 function exportXlsx(){
   const sc=document.getElementById('sc-d').textContent||'未設定';
   const conc=( v => isNaN(v) ? 110 : v)(parseInputNum(document.getElementById('conc-thick')));
-  const hdr=['オブジェクト名','色','面積(m2)','躯体下端GL-(mm)','余掘り(mm)','法面','実掘深さ(mm)','備考'];
+  const hdr=['オブジェクト名','色','面積(m2)','躯体下端GL-(m)','余掘り(m)','法面','実掘深さ(m)','備考']; // 61回目: 深さ系はm(内部はmm。_mCsvで小数3桁固定)
   const rowsArr=[
     ['※ この表はオブジェクト単体の寸法です。Unionされた値ではありません。'],
     [],
@@ -309,13 +309,13 @@ function exportXlsx(){
     const d=parseFloat(sh.depthBeam)||0;
     rowsArr.push([
       sh.name||('図形'+(i+1)),colName,sh.area.toFixed(4),
-      sh.depthBeam||'1800',sh.overdig||'200',
+      _mCsv(sh.depthBeam||'1800'),_mCsv(sh.overdig||'200'),
       sh.noSlope?'なし（四角柱）':'あり（45°法面）',
-      (d+conc).toString(),sh.enabled===false?'非表示':''
+      _mCsv(d+conc),sh.enabled===false?'非表示':''
     ]);
   });
   rowsArr.push([]);
-  rowsArr.push(['スケール',sc,'捨コン+砕石(mm)',conc.toString()]);
+  rowsArr.push(['スケール',sc,'捨コン+砕石(m)',_mCsv(conc)]);
   rowsArr.push(['合計面積(m2)',calcSum().toFixed(4)]);
   const csvLines=rowsArr.map(r=>r.map(v=>{
     const s=String(v);

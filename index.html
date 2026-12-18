@@ -11,6 +11,12 @@
 <!-- v0211(60回目): 提案4の手直し=①#scal-modalの説明文を「2点間の実際の距離を入力してください」/「（単位: m）」の2行に ②方眼紙モードでは縮尺ダイアログの「📐 手動調整」ボタンを隠す(js/voldia_scalecal.js)。版表示 v0210→v0211。 -->
 <!-- v0210(60回目): 提案4=縮尺の手動調整(Arecalから移植)。①縮尺ダイアログ(#sc-modal)に「📐 手動調整」ボタン(#sc-manual-btn) ②距離入力ダイアログ #scal-modal ③新規 js/voldia_scalecal.js(voldia_main.jsは無改造) ④script行追加。版表示 v0209→v0210。 -->
 <!-- v0209(60回目): 追加5=LANDXML出力関係。①js/voldia_main.js=ノースアロー設定の原点は測点があれば既定で最初に描いた測点(No.1)・出力ダイアログの北の矢印をダブルクリックでノースアロー設定を開く ②js/voldia_landlogic.js=原点未選択でも複数測点で止めず先頭の測点を原点に ③本HTML=出力ダイアログの警告文を新文面に・北の向きのヒント文・#north-dialogを手前に。版表示 v0208→v0209。 -->
+<!-- v0223(61回目・依頼B続き3): 横幅が狭い画面でテンキーが入力欄に重なる問題を修正(js/voldia_depthpad.js r004。ダイアログの左右に置けない時は入力欄の左隣→右隣→下/上に出し、入力欄を隠さない)。HTML本体は版表示のみ変更。版表示 v0222→v0223。 -->
+<!-- v0222(61回目・依頼B続き2): テンキーを縮尺の数値入力(#sc-init-in)・縮尺の任意入力(#su-custom)・手動縮尺調整の実距離(#scal-input)にも表示(js/voldia_depthpad.js r003)。type=numberの欄は入力途中の「0.」をブラウザが空にするため、パッド側で入力途中の文字列を持って有効な形だけ書き戻す(欄の型・見た目は無変更)。ダイアログが閉じた時のパッド取り残し防止の点検も追加。HTML本体は版表示のみ変更。版表示 v0221→v0222。 -->
+<!-- v0221(61回目・依頼B続き): テンキーを3D生成方法ダイアログの「現状地盤GL」「捨コン+砕石」「余掘り」にも表示(js/voldia_depthpad.js r002。捨コン・余掘りは+/-キー無効)。HTML本体は版表示のみ変更。版表示 v0220→v0221。 -->
+<!-- v0220(61回目・依頼B): 2D左UIの天端・下端を入力している間だけ出るテンキーを追加(新規 js/voldia_depthpad.js r001。voldia_main.jsは無変更)。パッドを押しても入力欄がフォーカスを失わない作りで、フォーカスが外れると消える。確定は既存のchange処理(commit)を使うので丸め・チェックはキーボード入力と同じ。版表示 v0219→v0220。 -->
+<!-- v0219(61回目): 2D左UIの天端・下端の入力欄の右に単位「m」を表示(js/voldia_main.js updSidebar。欄の幅を38→46pxに広げ -12.555 まで収まる。既存躯体の下端が「∞」表示の間は m を隠す)。版表示 v0218→v0219。 -->
+<!-- v0218(61回目): 単位の統一(m)。①入力欄(3D生成方法ダイアログのGL・捨てコン+砕石・余掘り=data-unit="m"・左UIの天端/下端)を m入力・1mm単位(小数3桁・4桁目四捨五入)に。内部(.vold・計算)はmmのまま。parseInputNum()が常にmmを返すので読む側は無改造(js/voldia_main.js)。②GLの入力処理 onGlOffsetChange・3Dイメージ右の適用済み表示・図形別の深さ表(js/voldia3d.js r178)。③Excel出力の深さ列をm(js/voldia_export.js)。DXF(6桁)・LandXML(4桁)・GLB・3D計算は無変更。版表示 v0217→v0218。 -->
 <!-- v0208(60回目): ①提案1=data/voldia_intro_img.js の躯体形状の絵(INTRO_NORMAL_B64)を別アカ案に差し替え ②提案2=css/voldia_gm_intro.css 躯体形状ダイアログの高さを根切形状と同じ(約546px)にして、絵は縦中央・ボタンは下端 ③提案3=3Dイメージ右上の「簡単な説明」は説明表示中ON(js/voldia_helpguide.js)・文字色は「メッシュ・影・色」と同じ ④提案5=角度入力欄の中に「°」(#rot-ang-wrap)。版表示 v0207→v0208。 -->
 <!-- v0207(60回目): ①追加6のやり直し=3Dイメージ右UI上部の4ボタン(メッシュ・影・色・簡単な説明)のバランス調整(3つのトグルは等幅・「簡単な説明」だけ1.7倍幅。極端にせまくしない)。②追加8=角度調整中の左右UIを半透明にせず不透明のまま暗く(js/voldia_main.js toggleSidebars)。版表示 v0206→v0207。 -->
 <!-- v0206(60回目): ①js/voldia3d.js r176=鋭角警告ダイアログの赤い文の改行位置(追加3)。②3Dイメージ右UI上部の「メッシュ」「影」「色」を文字幅までせまくし、あいた所に「簡単な説明」ボタン(#btn-3d-help・F1と同じガイドを開く)を追加(追加6)。③図面の角度調整バー(#rot-ctrl)=「リセット」を一番左へ・入力欄の右に「°」を表示(追加8。Arecal index.html参照)。④data/voldia_intro_img.js=躯体形状の絵の修正(ハッチ3本線・①の黒文字と中心合わせ・GL位置)。版表示 v0205→v0206。 -->
@@ -629,7 +635,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0217</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0223</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
@@ -1021,7 +1027,7 @@ D&D or クリックでロードしてください</p>
           </div>
           <div id="rect-table-body" style="display:none">
             <table class="vol-table">
-              <thead><tr><th>No.</th><th>面積 m²</th><th>深さ mm</th><th style="text-align:right">単独 m³</th></tr></thead>
+              <thead><tr><th>No.</th><th>面積 m²</th><th>深さ m</th><th style="text-align:right">単独 m³</th></tr></thead>
               <tbody id="rect-tbody"></tbody>
             </table>
           </div>
@@ -1213,22 +1219,22 @@ D&D or クリックでロードしてください</p>
     <div class="gm-row gm-gl" data-gmtip="gl">
       <div class="gm-lab">現状地盤 GL</div>
       <div class="gm-ctl">
-        <input type="text" class="doboku-inp" id="gl-offset-mm" value="+0" placeholder="-200" autocomplete="off" inputmode="numeric" onchange="onGlOffsetChange()">
-        <span class="gm-unit">mm</span>
+        <input type="text" class="doboku-inp" id="gl-offset-mm" data-unit="m" value="+0" placeholder="-0.2" autocomplete="off" inputmode="decimal" onchange="onGlOffsetChange()">
+        <span class="gm-unit">m</span>
       </div>
     </div>
     <div class="gm-row gm-doboku-only" data-gmtip="conc">
       <div class="gm-lab">捨てコン＋砕石</div>
       <div class="gm-ctl">
-        <input type="text" class="doboku-inp" id="conc-thick" value="110" inputmode="decimal" autocomplete="off">
-        <span class="gm-unit">mm</span>
+        <input type="text" class="doboku-inp" id="conc-thick" data-unit="m" value="0.11" inputmode="decimal" autocomplete="off">
+        <span class="gm-unit">m</span>
       </div>
     </div>
     <div class="gm-row gm-doboku-only" data-gmtip="overdig">
       <div class="gm-lab">余掘り</div>
       <div class="gm-ctl">
-        <input type="text" class="doboku-inp" id="global-overdig" value="300" inputmode="decimal" autocomplete="off">
-        <span class="gm-unit">mm</span>
+        <input type="text" class="doboku-inp" id="global-overdig" data-unit="m" value="0.3" inputmode="decimal" autocomplete="off">
+        <span class="gm-unit">m</span>
       </div>
     </div>
     <div class="gm-row gm-doboku-only gm-last" id="slope-angle-row">
@@ -1635,6 +1641,7 @@ In addition, if you combine or link compiled forms of this Software with softwar
 <script src="js/voldia_quant0.js"></script>
 <script src="js/voldia_sliverfix.js"></script>
 <script src="js/voldia_scalecal.js"></script> <!-- 60回目(提案4): 縮尺の手動調整(Arecal「手動縮尺調整」の移植)。voldia_main.jsの後に読むこと。この行を消せば従来どおり -->
+<script src="js/voldia_depthpad.js"></script> <!-- 61回目(依頼B): 2D左UIの天端・下端を入力している間だけ出るテンキー。voldia_main.jsの後に読むこと。この行を消せば従来どおり -->
 
 <!-- ClipperLib は冒頭の inline scriptに含まれています -->
 

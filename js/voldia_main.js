@@ -1596,8 +1596,42 @@ function _suInit(){
 //    voldia3d.js / voldia_export.js の読み取り箇所はこの関数に置き換え済み。.vold保存は従来どおり数値。
 //  ・全角数字・全角のカンマ/ピリオド/マイナスも半角に直して解釈する。数値でない入力は直前の正しい値に戻す。
 // ================================================================
+// ---- 61回目: 単位の統一(m)。入力欄・表示はm、内部(.vold・計算)はmmのまま ----
+//  ・data-unit="m" の入力欄(GL・捨てコン+砕石・余掘り)は、画面の値がm。parseInputNum()が返すのは常にmm(従来と同じ単位)なので、読む側は無改造。
+//  ・入力の最小単位は1mm(小数3桁)。4桁目を四捨五入する。変換は「文字列で桁を切る」ので浮動小数の誤差が出ない
+//    (例: 1.005m を 1.005*1000 で掛けると 1004.9999999999999 になり parseInt だと1004mmにずれる。_mStrToMm なら 1005)。符号対称(-1.0005→-1001)。
+//  ・.vold読込で小数mmが入った欄は、触らない限り内部値(mmRaw)をそのまま返す。編集したら1mm単位に確定する。
+function _mStrToMm(raw){ // 'm'の文字列→整数mm。数値でなければnull
+  const m=/^([+-]?)(\d*)\.?(\d*)$/.exec(String(raw).trim());
+  if(!m||(m[2]===''&&m[3]===''))return null;
+  const frac=(m[3]+'0000').slice(0,4);
+  let mm=parseInt(m[2]||'0',10)*1000+parseInt(frac.slice(0,3),10);
+  if(frac.charCodeAt(3)>=53)mm++; // 4桁目が5以上なら切り上げ(文字'5'=53)
+  return m[1]==='-'?(-mm||0):mm; // -0は0にする
+}
+function _mFormat(mm){ // mm→m表示。小数3桁まで・末尾の0は省く・桁区切りなし
+  const s=(Math.round(mm)/1000).toFixed(3).replace(/\.?0+$/,'');
+  return s===''||s==='-0'?'0':s;
+}
+function _mSigned(mm,zero){ // 符号つきm表示(+0.3 / -1.8)。0は zero(既定'±0')
+  const n=Math.round(mm);
+  if(n===0)return (zero===undefined)?'\u00b10':zero;
+  return (n>0?'+':'-')+_mFormat(Math.abs(n));
+}
+function _mCsv(mm){ // Excel(CSV)用: mm→m、小数3桁固定
+  const n=Number(mm);
+  if(!isFinite(n))return String(mm);
+  const s=(Math.round(n)/1000).toFixed(3);
+  return s==='-0.000'?'0.000':s;
+}
 function parseInputNum(el){ // カンマ入りの表示値も数値にする。要素が無い/数値でない時はNaN(従来のparseFloat(el.value)と同じ扱い)
   if(!el)return NaN;
+  if(el.dataset&&el.dataset.unit==='m'){ // 61回目: m入力欄。返すのは常にmm
+    const s=String(el.value).replace(/,/g,'');
+    if(el.dataset.mmRaw!==undefined&&s===el.dataset.mmShown)return parseFloat(el.dataset.mmRaw);
+    const mm=_mStrToMm(_mmToAscii(s));
+    return mm===null?NaN:mm;
+  }
   return parseFloat(String(el.value).replace(/,/g,''));
 }
 function _mmToAscii(s){
@@ -1606,7 +1640,25 @@ function _mmToAscii(s){
 }
 function _mmFormat(n){return n.toLocaleString('en-US',{maximumFractionDigits:6});}
 // 値を確定して整形する。有効な(0以上の数値の)値ならtrue
+function _mNormalize(el){ // 61回目: m入力欄の確定。1mm単位に丸めて表示する。触っていなければ内部値(mmRaw)を保持
+  const mm=_mStrToMm(_mmToAscii(el.value).replace(/,/g,''));
+  if(mm===null){
+    toast('数値を入力してください');
+    el.value=el.dataset.lastValid||'0';
+    return false;
+  }
+  if(mm<0){
+    toast('負の値は使用できません');
+    el.value='0';el.dataset.lastValid='0';
+    delete el.dataset.mmRaw;delete el.dataset.mmShown;
+    return false;
+  }
+  if(!(el.dataset.mmRaw!==undefined&&el.value===el.dataset.mmShown)){delete el.dataset.mmRaw;delete el.dataset.mmShown;}
+  el.value=_mFormat(mm);el.dataset.lastValid=el.value;
+  return true;
+}
 function _mmNormalize(el){
+  if(el.dataset&&el.dataset.unit==='m')return _mNormalize(el);
   const raw=_mmToAscii(el.value).replace(/,/g,'');
   if(!/^[+-]?(\d+\.?\d*|\.\d+)$/.test(raw)){
     toast('数値を入力してください');
@@ -1627,6 +1679,11 @@ function _setMmInput(id,n){
   const el=document.getElementById(id);if(!el)return;
   let v=(typeof n==='number'&&isFinite(n))?n:0;
   if(v<0)v=0;
+  if(el.dataset.unit==='m'){ // 61回目: m入力欄。nはmm。小数mmは内部値として保持(触るまで)
+    el.value=_mFormat(v+0);el.dataset.lastValid=el.value;
+    el.dataset.mmRaw=String(v+0);el.dataset.mmShown=el.value;
+    return;
+  }
   el.value=_mmFormat(v+0);el.dataset.lastValid=el.value;
 }
 window._setMmInput=_setMmInput;
@@ -3195,10 +3252,9 @@ function lightenColor(hex, amount){
 function updSidebar(){
   // r051マスター指摘対応: 天端・下端の数値入力に桁区切り(カンマ)を入れる共通関数。
   // updSidebar()関数全体からアクセスできるようここで定義し、描画側・入力確定側の両方で使う。
-  function fmtSigned(v){
+  function fmtSigned(v){ // 61回目: 内部はmm(整数)。画面はm(小数3桁まで・末尾0は省く)
     const n=parseInt(v);if(isNaN(n))return '\u00b10';
-    if(n===0)return '\u00b10';
-    return (n>0?'+':'-')+Math.abs(n).toLocaleString('en-US');
+    return _mSigned(n);
   }
   // 【r045 削除】(40回目) ここにあった「法面角度行(#slope-angle-row)のstyle.opacity='1'・pointerEvents=''を毎回直書きする」処理を削除。
   //  何だったか: 旧3D右UIで、法面角度を常に有効表示にするための初期化(updSidebar()が呼ばれるたびに実行)。
@@ -3342,12 +3398,12 @@ function updSidebar(){
         <span style="font-size:.62em;color:#999;white-space:nowrap;flex-shrink:0;">天端</span>
         <input type="text" class="depth-inp" data-idx="${idx}" data-key="topLevel"
           value="${fmtSigned(topVal,true)}"
-          style="width:38px;flex-shrink:0;background:#1a1a2e;color:#e0e0e0;border:1px solid #2a2a3e;border-radius:3px;padding:1px 3px;font-size:.72em;text-align:right;font-family:'Consolas',monospace;">
+          style="width:46px;flex-shrink:0;background:#1a1a2e;color:#e0e0e0;border:1px solid #2a2a3e;border-radius:3px;padding:1px 3px;font-size:.72em;text-align:right;font-family:'Consolas',monospace;"><span class="depth-unit-m" style="font-size:.62em;color:#999;white-space:nowrap;flex-shrink:0;">m</span>
         <span style="font-size:.62em;color:#999;white-space:nowrap;flex-shrink:0;">下端</span>
         <input type="text" class="depth-inp" data-idx="${idx}" data-key="depthBeam"
           value="${sh.color==='gray' ? '\u221e' : fmtSigned(parseInt(botVal)||(-1800),true)}"
-          ${sh.color==='gray' ? `data-gray-inf="1" title="既存躯体: 根切形状(3Dイメージ)では、下端が最深の掘削底まで延長されます(描いた下端: ${fmtSigned(parseInt(botVal)||(-1800))})。クリックで描いた下端の値を編集できます"` : ''}
-          style="width:38px;flex-shrink:0;background:#1a1a2e;color:#e0e0e0;border:1px solid #2a2a3e;border-radius:3px;padding:1px 3px;font-size:.72em;text-align:right;font-family:'Consolas',monospace;">
+          ${sh.color==='gray' ? `data-gray-inf="1" title="既存躯体: 根切形状(3Dイメージ)では、下端が最深の掘削底まで延長されます(描いた下端: ${fmtSigned(parseInt(botVal)||(-1800))}m)。クリックで描いた下端の値を編集できます"` : ''}
+          style="width:46px;flex-shrink:0;background:#1a1a2e;color:#e0e0e0;border:1px solid #2a2a3e;border-radius:3px;padding:1px 3px;font-size:.72em;text-align:right;font-family:'Consolas',monospace;"><span class="depth-unit-m" style="font-size:.62em;color:#999;white-space:nowrap;flex-shrink:0;">m</span>
       </div>`;
 
     li.append(header,depthBlock);
@@ -3368,14 +3424,14 @@ function updSidebar(){
   list.querySelectorAll('.depth-inp').forEach(inp=>{
     const commit=()=>{
       const i=parseInt(inp.dataset.idx), key=inp.dataset.key;
-      const raw=inp.value.replace(/[^0-9+\-]/g,'');
-      const n=parseInt(raw);
+      // 61回目: 入力はm。1mm単位(4桁目を四捨五入)の整数mmにして、内部は従来どおりmmの整数文字列で持つ
+      const n=(()=>{const mm=_mStrToMm(_mmToAscii(inp.value).replace(/\u00b1/g,'').replace(/[^0-9+\-.]/g,''));return mm===null?NaN:mm;})();
       if(isNaN(n)){inp.value=key==='overdig'?'±0':'±0';return;}
       // 余掘は負なし
       if(key==='overdig'){
         const v=Math.abs(n);
         shapes[i][key]=v.toString();
-        inp.value=v===0?'±0':'+'+v.toLocaleString('en-US');
+        inp.value=_mSigned(v);
       } else if(key==='topLevel'){
         // 天端バリデーション
         // depthBeam は符号付き（GL下は負、例：-800）
@@ -3430,10 +3486,12 @@ function updSidebar(){
         inp.style.fontWeight='700';
         inp.style.lineHeight='1';
         if(h>0){inp.style.boxSizing='border-box';inp.style.height=h+'px';}
+        const u=inp.nextElementSibling; if(u&&u.classList.contains('depth-unit-m'))u.style.visibility='hidden'; // 61回目: 「∞」の時は単位mを隠す(幅は保つ)
       };
       const showNum=()=>{
         inp.style.fontFamily=numFont; inp.style.fontSize=numSize;
         inp.style.fontWeight=''; inp.style.lineHeight='';
+        const u=inp.nextElementSibling; if(u&&u.classList.contains('depth-unit-m'))u.style.visibility=''; // 61回目: 数値表示に戻る時は単位mを出す
       };
       showInf();
       inp.addEventListener('focus',()=>{
@@ -3831,7 +3889,7 @@ async function applySelUnion(){
   const maxD=Math.max(...depths);
   const allSame=depths.every(d=>d===depths[0]);
   if(!allSame){
-    if(!await customConfirm(`深さが違うオブジェクトを\n合成しようとしています。\n最も深い値(GL-${maxD}mm)に\n統一されます。\n合成しますか？`)){return;}
+    if(!await customConfirm(`深さが違うオブジェクトを\n合成しようとしています。\n最も深い値(GL${_mSigned(maxD)}m)に\n統一されます。\n合成しますか？`)){return;}
   }
 
   pushUndo();
