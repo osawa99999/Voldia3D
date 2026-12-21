@@ -1,3 +1,5 @@
+// r051(62回目): 使われていなかったExcel(CSV)出力 exportXlsx() を削除(HTMLの xlsx-btn は非表示で呼び出し元が無かった)。求積計算書のExcel・GLB・3D_DXF・LANDXMLは無変更。(同回の符号修正=実掘深さ d+conc→d-conc・見出しGL±は、この関数ごと消えたため残っていない)
+// r050(61回目・求積): ①単位の統一=Excel(CSV)の深さ4列をm(_mCsv。小数3桁固定)・.vold読込のGL表示をm(_glDispM)。②段差帯: 求積(_evRunAnalysis・earthworkのみ)で、スリバー判定(高さ<60mm)により数量から外れていた「深さの違う隣接部の段差の細い法面」(例: 段差50mm×1:0.577=幅29mm。実GLBで10枚=0.249m²・0.418m³=全体の1.34%が欠けていた)を、別行「段差帯(細い法面)」として加算。条件=傾きが通常の法面と一致 かつ 3辺とも他の面と1:1でつながる(GL上の縁は可)。山留のテーパーハック由来の偽物スリバーは条件で除外。クラスタ・サブフェイス・他の出力は無変更。切り戻し=window._evCountStepStrips=false。コンソールに [STEP-STRIP] を出す。備考欄=「複合傾斜面截頭柱体体積算定 (斜柱体・細い隣接段差)」・K=1(マスター確定)。
 // 60回目(r167c): 配置モードのiframe参照を voldia_placement_v0111.html に変更。
 // 60回目(r167b): 配置モードのiframe参照を voldia_placement_v0110.html に変更。
 // 60回目(r167): 配置モードのiframe参照を voldia_placement_v0109.html に変更。
@@ -292,42 +294,7 @@ function importCSV(){
 //  Voldファイル読込ダイアログ化(voldia_main.js r046 _openVoldDialog)で、読込・解析・適用をmain側が行うようになり呼び出し元が無くなった。
 //  (ボタン経由のimportCSVは別経路のまま残してある)
 
-// ================================================================
-//  Fix11: Excel出力（SheetJS CSV形式で代替、xlsxライブラリなし）
-// ================================================================
-function exportXlsx(){
-  const sc=document.getElementById('sc-d').textContent||'未設定';
-  const conc=( v => isNaN(v) ? 110 : v)(parseInputNum(document.getElementById('conc-thick')));
-  const hdr=['オブジェクト名','色','面積(m2)','躯体下端GL-(m)','余掘り(m)','法面','実掘深さ(m)','備考']; // 61回目: 深さ系はm(内部はmm。_mCsvで小数3桁固定)
-  const rowsArr=[
-    ['※ この表はオブジェクト単体の寸法です。Unionされた値ではありません。'],
-    [],
-    hdr
-  ];
-  shapes.forEach((sh,i)=>{
-    const colName=SHAPE_COLORS[sh.color||'blue']?.label||sh.color||'青';
-    const d=parseFloat(sh.depthBeam)||0;
-    rowsArr.push([
-      sh.name||('図形'+(i+1)),colName,sh.area.toFixed(4),
-      _mCsv(sh.depthBeam||'1800'),_mCsv(sh.overdig||'200'),
-      sh.noSlope?'なし（四角柱）':'あり（45°法面）',
-      _mCsv(d+conc),sh.enabled===false?'非表示':''
-    ]);
-  });
-  rowsArr.push([]);
-  rowsArr.push(['スケール',sc,'捨コン+砕石(m)',_mCsv(conc)]);
-  rowsArr.push(['合計面積(m2)',calcSum().toFixed(4)]);
-  const csvLines=rowsArr.map(r=>r.map(v=>{
-    const s=String(v);
-    return '"'+s.split('"').join('""')+'"';
-  }).join(','));
-  const csv='\uFEFF'+csvLines.join('\r\n');
-  const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});
-  const url=URL.createObjectURL(blob);
-  const a=Object.assign(document.createElement('a'),{href:url,download:'VOLDIA_'+getVoldiaTimestamp()+'.csv'});
-  a.click();URL.revokeObjectURL(url);
-  toast('Excel用CSV出力完了（Excelで開けます）');
-}
+// 62回目: Excel(CSV)出力 exportXlsx() を削除(UIから非表示=呼び出し元が無いデッドコードだった。Excel出力は求積計算書=データ出力が担当)。
 
 function exportDXF3D(){
   const fs=getAllFrustums();
@@ -1822,7 +1789,7 @@ function _evRunAnalysis(mode, glbArrayBuffer){
               }
             });
             _evAnalysisData.push({no, type:'段差帯(細い法面)', location:`段差の細い法面 (面数:${strips.length})`, S:sumS, H:sumV/sumS, K:1, volume:sumV,
-              note:'深さの違う隣接部の段差の細い法面。薄い面(スリバー判定)のため従来は数量から外れていたが、体積保存のため別行で加算 (体積=平面積×平均深さ)',
+              note:'複合傾斜面截頭柱体体積算定 (斜柱体・細い隣接段差)',   // 備考欄は他の行と同じ「計算方法」の書式(61回目マスター指定)。体積=平面積×平均深さ
               color:'#'+hlColor.getHexString(), subFaces:subFacesData});
             totalVolume+=sumV;
             _evStepStat={n:strips.length, rejected, S:sumS, V:sumV, drawn:orphans.length};

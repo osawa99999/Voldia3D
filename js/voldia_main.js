@@ -1,3 +1,5 @@
+// 62回目: ①図形の合成(applySelUnion)の深さ統一を、符号つきの下端(depthBeam)の『最も深い=一番低いレベル』に直した(Math.max→Math.min。確認文の「最も深い値(GL…)」も合成後の下端も同じ変数maxDのため両方直る。余掘りのMath.maxは0以上の値なので無変更)。②使われていなかったExcel(CSV)出力を削除: xlsx-btn のクリック登録・有効/無効一覧の xlsx-btn・_mCsv(exportXlsx専用だった)。HTML(v0226)の非表示ボタンも同時に削除=HTMLとセットで差し替えること。
+// 61回目(単位の統一=m): 入力・表示はm、内部(.vold・計算)はmm。_mStrToMm(文字列で桁を切って1mmに四捨五入=浮動小数の誤差なし。1.005*1000だとparseIntで1004になる)・_mFormat・_mSigned・_mCsv を追加。parseInputNum は data-unit="m" の欄(GL・捨コン+砕石・余掘り)でも常にmmを返す(読む側は無改造)。_setMmInput・_mmNormalize も m 欄に対応(旧.voldの小数mmは触るまで内部値を保持)。2D左UIの天端・下端は m 表示(fmtSigned)・入力欄46px・右に単位「m」(depth-unit-m。既存躯体の下端が「∞」の間は隠す)。テンキーは別ファイル js/voldia_depthpad.js(この main は無改造で外付け)。
 // 60回目(追加5): ①ノースアロー設定(openNorthDialog/OK): 測点が1つでもあれば原点は既定=最初に描いた測点No.1、「未設定」は測点0個の時だけ ②LANDXML/GLB/3D_DXF出力ダイアログの北の矢印をダブルクリックでノースアロー設定を開く(_lxInit・_lxRefreshNorth・Esc/右クリックは手前の北設定を先に閉じる)
 // 60回目(追加8): 図面の角度調整中、左右UI(#sb-left・#sb)を半透明(opacity0.4)ではなく不透明のまま暗く(filter:brightness(0.6))して、UIの後ろの図面が透けて見えないようにした(toggleSidebars)。
 // r(59回目・続き): 3Dモードの名称変更=通常計算→躯体形状・土量計算→根切形状(画面に出る文言のみ。内部名normal/dobokuとコメント・コンソールログは従来のまま)。既定の作成方法を躯体形状にし、選んだ方式をlocalStorageに保存。
@@ -750,7 +752,6 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   // DXF出力
   document.getElementById('dxf-btn').addEventListener('click',exportDXF3D);
-  document.getElementById('xlsx-btn').addEventListener('click',exportXlsx);
   // 距離測定
   document.getElementById('dist-btn').addEventListener('click',()=>setDistMode(!distMode));
   document.getElementById('survey-btn').addEventListener('click',()=>setSurveyMode(!surveyMode));
@@ -1617,12 +1618,6 @@ function _mSigned(mm,zero){ // 符号つきm表示(+0.3 / -1.8)。0は zero(既�
   const n=Math.round(mm);
   if(n===0)return (zero===undefined)?'\u00b10':zero;
   return (n>0?'+':'-')+_mFormat(Math.abs(n));
-}
-function _mCsv(mm){ // Excel(CSV)用: mm→m、小数3桁固定
-  const n=Number(mm);
-  if(!isFinite(n))return String(mm);
-  const s=(Math.round(n)/1000).toFixed(3);
-  return s==='-0.000'?'0.000':s;
 }
 function parseInputNum(el){ // カンマ入りの表示値も数値にする。要素が無い/数値でない時はNaN(従来のparseFloat(el.value)と同じ扱い)
   if(!el)return NaN;
@@ -3540,7 +3535,7 @@ function updSidebar(){
     `合計面積（単純和）: ${calcSum().toFixed(2)} m²`;
   // Fix9: オブジェクトがない時ボタン無効化
   const hasAll=shapes.length>0;
-  ['exp-btn','dxf-btn','xlsx-btn'].forEach(id=>{
+  ['exp-btn','dxf-btn'].forEach(id=>{
     const btn=document.getElementById(id);
     if(btn){btn.disabled=!hasAll;btn.style.opacity=hasAll?'1':'0.4';}
   });
@@ -3886,7 +3881,7 @@ async function applySelUnion(){
 
   // 深さの統一チェック
   const depths=idxArr.map(i=>parseFloat(shapes[i].depthBeam)||0);
-  const maxD=Math.max(...depths);
+  const maxD=Math.min(...depths); // 62回目: 下端はGL±の符号つき(GL下=マイナス)。『最も深い』=一番低いレベル=最小値。Math.maxだと浅い方に統一されていた
   const allSame=depths.every(d=>d===depths[0]);
   if(!allSame){
     if(!await customConfirm(`深さが違うオブジェクトを\n合成しようとしています。\n最も深い値(GL${_mSigned(maxD)}m)に\n統一されます。\n合成しますか？`)){return;}
