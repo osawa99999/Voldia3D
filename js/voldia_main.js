@@ -1,3 +1,4 @@
+// 62回目(追加修正): 3D生成方法ダイアログの現状地盤GL・捨コン+砕石・余掘りにEnterキーでの確定(blur)を追加(_gmInit)。
 // 62回目: ①図形の合成(applySelUnion)の深さ統一を、符号つきの下端(depthBeam)の『最も深い=一番低いレベル』に直した(Math.max→Math.min。確認文の「最も深い値(GL…)」も合成後の下端も同じ変数maxDのため両方直る。余掘りのMath.maxは0以上の値なので無変更)。②使われていなかったExcel(CSV)出力を削除: xlsx-btn のクリック登録・有効/無効一覧の xlsx-btn・_mCsv(exportXlsx専用だった)。HTML(v0226)の非表示ボタンも同時に削除=HTMLとセットで差し替えること。
 // 61回目(単位の統一=m): 入力・表示はm、内部(.vold・計算)はmm。_mStrToMm(文字列で桁を切って1mmに四捨五入=浮動小数の誤差なし。1.005*1000だとparseIntで1004になる)・_mFormat・_mSigned・_mCsv を追加。parseInputNum は data-unit="m" の欄(GL・捨コン+砕石・余掘り)でも常にmmを返す(読む側は無改造)。_setMmInput・_mmNormalize も m 欄に対応(旧.voldの小数mmは触るまで内部値を保持)。2D左UIの天端・下端は m 表示(fmtSigned)・入力欄46px・右に単位「m」(depth-unit-m。既存躯体の下端が「∞」の間は隠す)。テンキーは別ファイル js/voldia_depthpad.js(この main は無改造で外付け)。
 // 60回目(追加5): ①ノースアロー設定(openNorthDialog/OK): 測点が1つでもあれば原点は既定=最初に描いた測点No.1、「未設定」は測点0個の時だけ ②LANDXML/GLB/3D_DXF出力ダイアログの北の矢印をダブルクリックでノースアロー設定を開く(_lxInit・_lxRefreshNorth・Esc/右クリックは手前の北設定を先に閉じる)
@@ -1758,6 +1759,10 @@ function _gmHideTip(){
 function _gmInit(){
   if(_gmInited)return;_gmInited=true;
   _mmSetup('conc-thick');_mmSetup('global-overdig'); // r048: 負の値不可・桁区切り
+  // 62回目(マスター報告): 3D生成方法ダイアログの「現状地盤GL」「捨コン+砕石」「余掘り」は、キーボードのEnterを受ける処理が無く、確定できなかった(テンキーの「決定」だけが確定=blur)。
+  //   2D左UIの天端/下端(.depth-inp。blur)と同じ流儀で、Enter=blur にする(blurで change・丸め・チェックが走り、テンキーも閉じる=「決定」と同じ経路)。
+  //   Enterがdocumentまで伝播すると、blur後に作図リピート(直前ツールの再武装)のisFormFocus判定が外れて誤発動するため stopPropagation する(24回目と同じ罠)。IME変換中のEnterは無視。
+  ['gl-offset-mm','conc-thick','global-overdig'].forEach(id=>{const el=_gmEl(id);if(el)el.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();e.stopPropagation();el.blur();}});});
   _gmEl('gm-mode-normal').addEventListener('click',()=>{ _gmApplyMode('normal'); _gmSaveMode('normal'); });
   _gmEl('gm-mode-doboku').addEventListener('click',()=>{ _gmApplyMode('doboku'); _gmSaveMode('doboku'); });
   _gmEl('gm-back').addEventListener('click',()=>{_gmEl('gm-overlay').style.display='none';_gmHideTip();}); // 2D画面へ戻る

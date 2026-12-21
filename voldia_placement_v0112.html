@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <!-- 59回目: 作業半径ダイアログ(#numpad-ui)の幅を220→480pxにし、注意文の途中の<br>を外して1行で表示(改行位置が「ください」の手前で割れていた)。それ以外の変更なし。 -->
+<!-- v0112(62回目・マスター仕様変更): 左パネルの「🌐 HTML書き出し」の下に「❔ 簡単な説明（F1）」ボタン(#voldia-help-btn)を追加(PCでも表示。46回目の「PCでは消す」を取りやめ)。js/voldia_placement.js r168。旧#help-btnとそのCSSは廃止。 -->
 <!-- v0111(60回目): js/voldia_placement.js r167c=H鋼杭の地形変更時の自動調整を元に戻した(杭は置き直しの対象外)。HTMLの中身は変更なし(読み込み直し用に版だけ上げた)。 -->
 <!-- v0110(60回目): js/voldia_placement.js r167b=地形差し替え後の保険(浮いた物は落とす・埋まった物は引き上げ)・H鋼杭の天端と長さの自動調整・置き直しの通知。HTMLの中身は変更なし(読み込み直し用に版だけ上げた)。 -->
 <!-- v0109(60回目): js/voldia_placement.js r167=地形差し替え時の置き直し・足場上の作業員の保存復元・矢印●の大きさ一定・●の当たり判定縮小。HTMLの中身は変更なし(読み込み直し用に版だけ上げた)。 -->
@@ -50,13 +51,13 @@
   #voldia-save-btn { margin-top: 6px; }
   .btn-sub { font-size: 0.75em; }
   #voldia-save-btn:disabled { opacity: 0.6; cursor: default; }
-  #voldia-print-btn, #voldia-shot-btn, #voldia-html-btn {
+  #voldia-print-btn, #voldia-shot-btn, #voldia-html-btn, #voldia-help-btn {
     background: #37474f; color: #cfd8dc; border: 1px solid #607d8b; border-radius: 4px;
     padding: 8px 12px; font-size: 0.9em; font-weight: normal; cursor: pointer;
     margin-top: 6px;
   }
-  #voldia-print-btn:hover, #voldia-shot-btn:hover, #voldia-html-btn:hover { background: #455a64; }
-  #voldia-print-btn:disabled, #voldia-shot-btn:disabled, #voldia-html-btn:disabled { opacity: 0.6; cursor: default; }
+  #voldia-print-btn:hover, #voldia-shot-btn:hover, #voldia-html-btn:hover, #voldia-help-btn:hover { background: #455a64; }
+  #voldia-print-btn:disabled, #voldia-shot-btn:disabled, #voldia-html-btn:disabled, #voldia-help-btn:disabled { opacity: 0.6; cursor: default; }
   /* v0089(47回目): HTML書き出しの確認ダイアログ(はい=緑) */
   #vhtml-confirm-yes { background: #2e7d32; color: #fff; }
   #vhtml-confirm-yes:hover { background: #388e3c; }
@@ -74,11 +75,6 @@
      高いz-indexに置き、中の「地形(GLB)を手動読込」ボタンは操作可能なままにする。
      画面の他の場所(オーバーレイ部分)をクリックすると閉じる。 */
   #help-btn-wrap { position: relative; }
-  #help-btn {
-    background: rgba(20, 30, 40, 0.9); color: #a5d6a7; border: 1px solid #4caf50; border-radius: 6px;
-    padding: 7px 14px; font-size: 0.85em; font-weight: bold; cursor: pointer;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-  }
   /* v0093(47回目): 左パネルのボタンの解説(マウスオーバー) */
   #btn-help-tip { display: none; position: fixed; z-index: 30001; pointer-events: none; white-space: nowrap;
     background: rgba(20,30,40,0.96); color: #ddd; border-left: 4px solid #4caf50; border-radius: 6px; padding: 8px 12px;
@@ -383,6 +379,7 @@
   <button id="voldia-shot-btn" style="width:100%;box-sizing:border-box;">📷 範囲スクショ</button>
   <button id="voldia-print-btn" style="width:100%;box-sizing:border-box;">🖨 印刷<span class="btn-sub">(A3 PDF)</span></button>
   <button id="voldia-html-btn" style="width:100%;box-sizing:border-box;">🌐 HTML書き出し</button> <!-- v0089(47回目) -->
+  <button id="voldia-help-btn" style="width:100%;box-sizing:border-box;">❔ 簡単な説明（F1）</button> <!-- v0112(62回目): PCでも表示(旧・左下の#help-btnはPCでは非表示だった) -->
   <button id="kotai-toggle-btn" style="width:100%;box-sizing:border-box;display:none;">🏗️ 構台 表示中</button>
 
   <!-- r071(20回目引継ぎ・マスター要望): 影の精度(shadow.mapSize)を選べるUI。
@@ -406,8 +403,8 @@
 
   <!-- v0083(45回目・マスター要望): 「❔ 使い方」(文章の吹き出し)を、ヘルプガイド「簡単な説明（F1）」(画像ガイド。本体Voldia側のガイドを開く)に変更。
        旧文章は backup/voldia_placement_v0082.html に残してある。地形(GLB)の手動読込ボタンは吹き出しの中にあったので、ここに独立させた。 -->
+  <!-- v0112(62回目): 「簡単な説明（F1）」ボタンは左パネルの「HTML書き出し」の下(#voldia-help-btn)に移した。旧#help-btnは廃止。ここには地形(GLB)の手動読込だけが残る。 -->
   <div id="help-btn-wrap">
-    <div id="help-btn">簡単な説明（F1）</div>
     <button id="load-glb-btn" class="load-btn" onclick="document.getElementById('glb-input').click()" style="margin-top:6px;">📂 地形(GLB)を手動読込</button>
     <input type="file" id="glb-input" accept=".glb,.gltf" style="display:none">
   </div>

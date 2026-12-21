@@ -1,3 +1,4 @@
+// 62回目(r168): 左パネルの「HTML書き出し」の下に「簡単な説明（F1）」ボタン(#voldia-help-btn)を追加(PCでも表示。旧#help-btnは廃止)。マウスオーバーの解説つき。※配置モードHTML=voldia_placement_v0112.html
 // 60回目(r167c): マスター指示でH鋼杭の「地形変更時の天端・長さの自動調整」を元に戻した(杭は置き直しの対象外。従来どおり天端は入力した高さのまま動かさない)。
 // 60回目(r167b): 地形差し替え後に、①浮いている物は落とし・埋まっている物は引き上げる保険(_relandPass。0.8秒後にもう1回) ②H鋼杭は天端を地面に合わせて動かした上で、下端が新しい地形の最深点に届くよう作り直し(GLが変わった時の天端・長さの自動調整) ③直した時は「🔄 地形が変わったので、配置済みのオブジェクト N 個の高さを合わせ直しました」と表示(出ない=置き直しが動いていない、の目印)。※配置モードHTML=voldia_placement_v0110.html
 // 60回目(r167): ①3Dイメージで根切GLを変えて配置モードに戻っても、配置済みオブジェクトが新しい地面の下に埋まらない(地形差し替え時に地面からの高さを保って置き直す) ②足場の上の作業員を保存→開き直しても足場の上に戻る(保存にy・地面からの高さを追加。足場は降らせずその場に置き、作業員は床板へ着地) ③矢印をダブルクリックで拡大しても●の大きさは一定 ④●の当たり判定(吸着)を28→16pxに縮小+本体に直接当たっていれば移動を優先。※配置モードHTML=voldia_placement_v0109.html
@@ -335,11 +336,11 @@ console.log('%c[Voldia] ' + location.pathname.split('/').pop() + ' 読み込み�
   //   単独で開いた時: 同じページに読み込まれた HelpGuide(js/voldia_helpguide.js)を直接開閉する(F1はHelpGuide自身が処理)。
   // ==========================================
   (function () {
-    const btn = document.getElementById('help-btn');
+    const btn = document.getElementById('voldia-help-btn');
     const embedded = (window.parent !== window);
     const touch = /iPhone|iPad|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-    // r137(46回目・マスター要望): 左UIの「簡単な説明（F1）」ボタンはPCでは消す(F1キーで開く)。F1が無いタッチ端末では開く手段が無くなるので、そちらだけ残す
-    if (touch) { btn.textContent = '簡単な説明'; } else { btn.style.display = 'none'; }
+    // r168(62回目・マスター仕様変更): 「簡単な説明（F1）」ボタンを左パネルの「HTML書き出し」の下に常に出す(PCでも)。r137(46回目)の「PCでは消す」は取りやめ。F1が無いタッチ端末だけ「（F1）」を外す
+    if (touch) { btn.textContent = '❔ 簡単な説明'; }
     function toggleGuide() {
       if (embedded) { try { window.parent.postMessage({ type: 'voldia-helpguide-toggle' }, '*'); } catch (e) { console.warn('ヘルプガイドを開けません', e); } }
       else if (window.HelpGuide) window.HelpGuide.toggle();
@@ -1359,7 +1360,8 @@ window.addEventListener('message', function(ev) {
       'voldia-save-btn': 'Voldiaのデータを保存します',
       'voldia-shot-btn': '表示画面の範囲を選択して/スクリーンショットを保存します',
       'voldia-print-btn': '表示画面をPDFで出力します',
-      'voldia-html-btn': '現在の３Dイメージを配布用の/編集不可状態で書き出します'
+      'voldia-html-btn': '現在の３Dイメージを配布用の/編集不可状態で書き出します',
+      'voldia-help-btn': '操作の簡単な説明を開きます/(F1キーでも開閉できます)'
     };
     const tip = document.getElementById('btn-help-tip'); if (!tip) return;
     const hide = () => { tip.style.display = 'none'; };
