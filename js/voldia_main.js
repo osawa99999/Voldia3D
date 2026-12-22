@@ -1,3 +1,4 @@
+// 62回目(山留の作図): ①「自己交差していないのに交差と出る」=すき間の判定を輪郭に沿った道のりつきに(_yamaGapSegs。短い辺を挟んだ並びがただ曲がっているだけで×になっていた) ②キャンセル後に×印ポインタが残る=cancelDrawで戻す ③山留の作図中はCtrl+Z・Ctrl+Y・元に戻す/戻すを取消しボタンを禁止(undo/redo) ④2点以上描いている時の右クリック=1個戻る。
 // 62回目(追加修正): 3D生成方法ダイアログの現状地盤GL・捨コン+砕石・余掘りにEnterキーでの確定(blur)を追加(_gmInit)。
 // 62回目: ①図形の合成(applySelUnion)の深さ統一を、符号つきの下端(depthBeam)の『最も深い=一番低いレベル』に直した(Math.max→Math.min。確認文の「最も深い値(GL…)」も合成後の下端も同じ変数maxDのため両方直る。余掘りのMath.maxは0以上の値なので無変更)。②使われていなかったExcel(CSV)出力を削除: xlsx-btn のクリック登録・有効/無効一覧の xlsx-btn・_mCsv(exportXlsx専用だった)。HTML(v0226)の非表示ボタンも同時に削除=HTMLとセットで差し替えること。
 // 61回目(単位の統一=m): 入力・表示はm、内部(.vold・計算)はmm。_mStrToMm(文字列で桁を切って1mmに四捨五入=浮動小数の誤差なし。1.005*1000だとparseIntで1004になる)・_mFormat・_mSigned・_mCsv を追加。parseInputNum は data-unit="m" の欄(GL・捨コン+砕石・余掘り)でも常にmmを返す(読む側は無改造)。_setMmInput・_mmNormalize も m 欄に対応(旧.voldの小数mmは触るまで内部値を保持)。2D左UIの天端・下端は m 表示(fmtSigned)・入力欄46px・右に単位「m」(depth-unit-m。既存躯体の下端が「∞」の間は隠す)。テンキーは別ファイル js/voldia_depthpad.js(この main は無改造で外付け)。
@@ -402,6 +403,7 @@ function pushUndo(){
   document.getElementById('redo-btn').disabled=true;
 }
 function undo(){
+  if(drawing&&tool==='yamadome'){ toast('⚠️ 山留の作図中は「元に戻す」は使えません(Backspaceか右クリックで1点戻る・Escで中止)'); return; } // 62回目(マスター要望): 作図中に戻すと、消したはずの古い山留が復活したように見えるため禁止(キーボード・ボタン共通)
   if(!undoStack.length)return;
   _invalidateRepeat();
   // 取消し前の現在状態をredo用に退避
@@ -427,6 +429,7 @@ function _syncYamadomeBtn(){
 }
 window._syncYamadomeBtn=_syncYamadomeBtn;
 function redo(){
+  if(drawing&&tool==='yamadome'){ toast('⚠️ 山留の作図中は「戻すを取消し」は使えません(Backspaceか右クリックで1点戻る・Escで中止)'); return; } // 62回目: undoと同じ理由で、やり直しも作図中は禁止
   if(!redoStack.length)return;
   _invalidateRepeat();
   // 取消し前(=redo適用前)の現在状態をundoスタックへ戻す
@@ -2609,6 +2612,7 @@ function startTool(t){
 }
 function cancelDraw(){
   drawing=false;cur=null;rectLoop=false;polyLoop=false;tool=null;
+  drawCv.style.cursor=''; // 62回目: 山留の作図中に出した×印ポインタが、Esc・右クリック・ツール切替などのキャンセル後も残る不具合の修正(×を戻していたのは確定(finishShape)の時だけだった。キャンセルの共通出口=ここで戻す)
   _startToolEndCooldown();
   ['rect-btn','poly-btn','yamadome-btn'].forEach(id=>{
     const btn=document.getElementById(id);
@@ -2679,7 +2683,10 @@ function onMouseDown(e){
     // 52回目: 右クリックでツールが終了する時も、ESCと同じ「キャンセルしました」を出す(四角形/多角形/山留は以前は出なかった)
     if(drawing&&tool==='rect'){rectLoop=false;cancelDraw();cancelNotice();return;}
     if(drawing&&tool==='poly'){polyLoop=false;cancelDraw();cancelNotice();return;}
-    if(drawing&&tool==='yamadome'){cancelDraw();cancelNotice();return;}
+    if(drawing&&tool==='yamadome'){ // 62回目(マスター要望): 2点以上描いている時の右クリック=1個戻る(Backspaceと同じ)。0〜1点の時は従来どおり作図をキャンセル
+      if(cur&&cur.pts.length>=2){cur.pts.pop();redraw();toast('↩ 点を削除');return;}
+      cancelDraw();cancelNotice();return;
+    }
     // 52回目: 測点設置の「設置位置クリック待ち」でも右クリックでキャンセルできる(測点そのものの上での右クリック=削除は、上で先に処理済み)
     if(surveyMode){setSurveyMode(false);cancelNotice();return;}
     if(selectedSet.size>0){clearSelection();return;}
@@ -2992,12 +2999,41 @@ function _yamaClosingSharp(pts){ // 確定時: 閉じた時にできる最後の
   const n=pts.length; if(n<3) return false;
   return _yamaAngleDeg(pts[n-1],pts[n-2],pts[0])<=_YAMA_MIN_ANGLE_DEG || _yamaAngleDeg(pts[0],pts[n-1],pts[1])<=_YAMA_MIN_ANGLE_DEG;
 }
+// 62回目(マスター報告「自己交差していないのに交差と出る」): 「近すぎ」の判定に『輪郭に沿った道のり』を加えた(原因の修正)。
+//  原因: 2本の線の距離が50cm未満なら一律「近すぎ」にしていたため、間に50cm未満の短い辺が1本挟まる並びでは、ただ曲がっているだけ(短い辺の両端どうしの距離=短い辺の長さ)でも引っかかっていた。
+//   例(実データ): 右へ → 下へ43cm → そのまま下へ。3本目は2本目の延長で、交差も隙間も無いのに、1本目の端から3本目までが43cm=50cm未満で×印になった。
+//  本物のすき間=「直線では50cm未満まで近づくのに、輪郭に沿って歩くと直線距離の2倍以上かかる2点」(細い溝・ほぼ接触。U字の溝や平行な壁)。曲がっているだけなら道のりは直線距離の約1〜1.4倍に収まる。
+//  交差・接触(距離0)は従来どおり常に不可。許容距離(50cm・画面8px)・30°以下の鋭角の判定は変えていない。閉じた輪(確定時・ドラッグ時)は、輪を一周する2通りの道のりのうち短い方で数える。
+const _YAMA_ARC_RATIO=2;
+function _yamaCum(pts,closed){ // 各頂点までの輪郭に沿った累積長。closed=true は最後に「最後の点→始点」の辺も足す(長さn+1、末尾=全周)
+  const n=pts.length,c=[0];
+  for(let k=0;k<n-1;k++) c.push(c[k]+Math.hypot(pts[k+1].x-pts[k].x,pts[k+1].y-pts[k].y));
+  if(closed) c.push(c[n-1]+Math.hypot(pts[0].x-pts[n-1].x,pts[0].y-pts[n-1].y));
+  return c;
+}
+function _yamaGapSegs(s1,s2,tol,T){ // s={a,b,S(aまでの累積長),len}。T=閉じた輪の全周(開いた線は0)。交差・接触、または『本物のすき間』ならtrue
+  if(_yamaSegX(s1.a,s1.b,s2.a,s2.b)) return true;
+  if(_yamaSegDist(s1.a,s1.b,s2.a,s2.b)>=tol) return false; // 十分に離れている(ほとんどの線はここで終わる)
+  const h=tol/16;
+  const n1=Math.max(1,Math.min(200,Math.ceil(s1.len/h))), n2=Math.max(1,Math.min(200,Math.ceil(s2.len/h)));
+  for(let i=0;i<=n1;i++){
+    const t=i/n1, px=s1.a.x+(s1.b.x-s1.a.x)*t, py=s1.a.y+(s1.b.y-s1.a.y)*t, Sp=s1.S+s1.len*t;
+    for(let j=0;j<=n2;j++){
+      const u=j/n2, d=Math.hypot(px-(s2.a.x+(s2.b.x-s2.a.x)*u),py-(s2.a.y+(s2.b.y-s2.a.y)*u));
+      if(d>=tol) continue;
+      let arc=Math.abs(Sp-(s2.S+s2.len*u)); if(T>0) arc=Math.min(arc,T-arc);
+      if(arc>=_YAMA_ARC_RATIO*d) return true;
+    }
+  }
+  return false;
+}
 // 51回目(マスター要望): 設置済みの山留の頂点をドラッグで動かす時にも、作図中と同じ判定(交差・500mm未満のすき間・30°以下の鋭角)をする。
 //   動かす頂点に関わる所だけ調べる: ①その頂点と両隣の頂点の角度 ②その頂点につながる2本の線が、端点を共有しない他の線と交差・近すぎにならないか。
 //   vs=調べる頂点番号(空=すべて)。戻り値: 'sharp'(鋭角) / 'cross'(交差・近すぎ) / null(問題なし)
 function _yamaPolyInvalid(q,vs){
   const n=q.length; if(n<3) return null;
   const idx=vs&&vs.length?vs:q.map((_,i)=>i), tol=_yamaTol();
+  const cum=_yamaCum(q,true), T=cum[n], seg=k=>({a:q[k],b:q[(k+1)%n],S:cum[k],len:cum[k+1]-cum[k]}); // 62回目: 道のりつきの判定用
   for(const v of idx){
     if(_yamaAngleDeg(q[v],q[(v+n-1)%n],q[(v+1)%n])<=_YAMA_MIN_ANGLE_DEG) return 'sharp';
   }
@@ -3006,7 +3042,7 @@ function _yamaPolyInvalid(q,vs){
     for(const [a,b] of [[(v+n-1)%n,v],[v,(v+1)%n]]){
       for(let j=0;j<n;j++){
         const k=(j+1)%n; if(j===a||j===b||k===a||k===b) continue;
-        if(_yamaSegDist(q[a],q[b],q[j],q[k])<tol) return 'cross';
+        if(_yamaGapSegs(seg(a),seg(j),tol,T)) return 'cross'; // 62回目: 距離<tol だけでなく道のりも見る(a→b・j→k は輪の隣り合う頂点なので、辺の番号は a と j)
       }
     }
   }
@@ -3025,16 +3061,18 @@ function _yamaWouldCross(pts,P){ // 今の点列ptsの最後から P へ線を�
   const Q=pts[n-2];
   if(_yamaPtSegDist(P,Q,L)<tol&&Math.hypot(P.x-L.x,P.y-L.y)>=tol) return true;
   const nearFirst=Math.hypot(P.x-pts[0].x,P.y-pts[0].y)<tol; // 始点へ戻ろうとしている(閉じる操作)
+  const cum=_yamaCum(pts,false), sNew={a:L,b:P,S:cum[n-1],len:Math.hypot(P.x-L.x,P.y-L.y)}; // 62回目: 道のりつきの判定用
   for(let i=0;i<=n-3;i++){ // 最後の線(n-2→n-1)は端点を共有するので上で別に調べた
     if(i===0&&nearFirst) continue; // 始点へ戻る線は、始点を共有する最初の線とは交差扱いにしない
-    if(_yamaSegDist(L,P,pts[i],pts[i+1])<tol) return true;
+    if(_yamaGapSegs({a:pts[i],b:pts[i+1],S:cum[i],len:cum[i+1]-cum[i]},sNew,tol,0)) return true; // 62回目: 距離<tol だけでなく道のりも見る
   }
   return false;
 }
 function _yamaClosingCross(pts){ // 確定時: 最後の点→始点(閉じる線)が、途中の線と交差する(または近すぎる)か
   const n=pts.length; if(n<4) return false;
   const L=pts[n-1],F=pts[0],tol=_yamaTol();
-  for(let i=1;i<=n-3;i++){ if(_yamaSegDist(L,F,pts[i],pts[i+1])<tol) return true; }
+  const cum=_yamaCum(pts,true), T=cum[n], sCl={a:L,b:F,S:cum[n-1],len:cum[n]-cum[n-1]}; // 62回目: 閉じた輪=一周の道のりつきの判定用
+  for(let i=1;i<=n-3;i++){ if(_yamaGapSegs({a:pts[i],b:pts[i+1],S:cum[i],len:cum[i+1]-cum[i]},sCl,tol,T)) return true; }
   return false;
 }
 const _YAMA_X_CURSOR='url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28"><path d="M5 5L23 23M23 5L5 23" stroke="#000" stroke-width="7" stroke-linecap="round"/><path d="M5 5L23 23M23 5L5 23" stroke="#ff3030" stroke-width="4" stroke-linecap="round"/></svg>')+'") 14 14, not-allowed';
