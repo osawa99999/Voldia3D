@@ -1,3 +1,4 @@
+// r180(63回目): 山留ハッチが入隅(V字の食い込み)の角から突き出る不具合の根本修正。板の角を山留プリズムと同じ式で両隣で共有(_yamaMiterDirs)。配置モード(voldia_placement.js r169)も同じ式。表示専用=体積・GLB・LANDXMLは無変更。
 // r179(62回目): runCalcの2件。①スリバー事前除外(r063)が一度も効いていなかった(sh.ptsMmが無く素通り)=pxの外周をmmに変換して判定するよう修正(window._sliverPreFilter=falseで無効化可) ②除外トーストの名前が必ず(無名)になっていた3か所(地盤面より上・GLオフセット後・既存躯体)=図形の名前(shapes[srcIdx])を使うよう修正。前版=r178
 // r178(61回目): 単位の統一(m)。3D生成方法ダイアログの現状地盤GL(#gl-offset-mm)の入力をmに(onGlOffsetChange。小数3桁=1mm単位・内部 window._glOffsetMm はmmの整数のまま。範囲チェックのトーストもm表記)。_glDispM を追加。3Dイメージ右の「適用済」表示・図形別の深さ表(深さ m・小数3桁)もm。計算・出力(GLB/DXF/LandXML)は無変更。前版=r177
 // r177(60回目): 3Dイメージのエッジ線(輪郭線)を少し太く。画面上のピクセル一定の方式に変更(EDGE_THICK_PX=0.6)。従来の「0.15%拡大した複製」は廃止。掘削側・既存躯体側の両方。透過スライダーとの連動は従来のまま。
@@ -6181,6 +6182,21 @@ async function _getManifoldWasm(){
 // 独立した台形パネルを直接構築」方式に統一。Manifold出力形状に非依存なので
 // テクスチャ欠け等が原理的に起こらない。本体側はrealYTop/realYBotが実プリズムと
 // 同一のため、地形レイキャストなしで厳密一致（配置モードとの差分）。
+// r180(63回目): 山留ハッチの角の出っ張りの根本修正。従来は辺ごとに外向き法線で平行移動するだけで、角で隣の辺と合わせていなかった。
+//   入隅(V字の食い込み)では板が角の先へ (ずらし量×cot(くさび角/2)) だけ突き出た。頂点ごとに山留プリズム(offsetPolygon)と同じ式の
+//   角の点を1つ求め、両隣の板がそれを共有する。★配置モード(voldia_placement.js)に同じ式あり=必ず両方そろえる。
+function _yamaMiterDirs(pts, sgn){
+  const n = pts.length;
+  const nrm = pts.map((a,i) => { const b=pts[(i+1)%n]; const len=Math.hypot(b.x-a.x,b.z-a.z)||1e-9; return {x: sgn*(b.z-a.z)/len, z: -sgn*(b.x-a.x)/len}; });
+  return pts.map((p,i) => {
+    const p1=nrm[(i-1+n)%n], p2=nrm[i];
+    let ex=p1.x+p2.x, ez=p1.z+p2.z; const el=Math.hypot(ex,ez);
+    if(el<1e-9){ ex=p1.x; ez=p1.z; } else { ex/=el; ez/=el; }
+    const dot=p1.x*ex+p1.z*ez, m = dot>0.15 ? 1/dot : 1;
+    if(m>5) return {x:(p1.x+p2.x)/2, z:(p1.z+p2.z)/2}; // offsetPolygonの簡易ベベルと同じ
+    return {x:ex*m, z:ez*m};
+  });
+}
 function _buildYamadomeOverlayGeomData(ydMm, realYTop, realYBot, BATTER_DEG, SC){
   const n = ydMm.length;
   if(n < 3) return null;
@@ -6201,12 +6217,14 @@ function _buildYamadomeOverlayGeomData(ydMm, realYTop, realYBot, BATTER_DEG, SC)
   const topAt = i => topArr ? topArr[i] : realYTop;
   const positions = [];
   const uvs = [];
+  const miter = _yamaMiterDirs(pts, _ydSgn); // r180
   let cum = 0;
   for(let i=0;i<n;i++){
     const a = pts[i], b = pts[(i+1)%n];
+    const ma = miter[i], mb = miter[(i+1)%n];
     const aTopY = topAt(i), bTopY = topAt((i+1)%n);
     const segLen = Math.hypot(b.x-a.x, b.z-a.z);
-    const odx = _ydSgn * (b.z-a.z) / (segLen || 1e-9), odz = -_ydSgn * (b.x-a.x) / (segLen || 1e-9); // このエッジの外向き単位法線(52回目: 符号付き面積から)
+    const ux = (b.x-a.x) / (segLen || 1e-9), uz = (b.z-a.z) / (segLen || 1e-9);
     // 本体壁と同一式(tan(BATTER_DEG)×高さ)。頂点ごとに実高さが変わる場合は
     // そのエッジの高さで個別に算出する。
     const aH = Math.max(0.01, aTopY - realYBot), bH = Math.max(0.01, bTopY - realYBot);
@@ -6214,14 +6232,14 @@ function _buildYamadomeOverlayGeomData(ydMm, realYTop, realYBot, BATTER_DEG, SC)
     const bBattOut = Math.tan(BATTER_DEG * Math.PI / 180) * bH;
     // 実体(土)は壁の外側・空洞(見える側)は内側(配置モードr055で確定)。常に内側にCLEARぶん確保。
     const botOut = -CLEAR, aTopOut = aBattOut - CLEAR, bTopOut = bBattOut - CLEAR;
-    const aBot=[a.x+odx*botOut, realYBot, a.z+odz*botOut];
-    const bBot=[b.x+odx*botOut, realYBot, b.z+odz*botOut];
-    const bTop=[b.x+odx*bTopOut, bTopY, b.z+odz*bTopOut];
-    const aTop=[a.x+odx*aTopOut, aTopY, a.z+odz*aTopOut];
+    const aBot=[a.x+ma.x*botOut, realYBot, a.z+ma.z*botOut];
+    const bBot=[b.x+mb.x*botOut, realYBot, b.z+mb.z*botOut];
+    const bTop=[b.x+mb.x*bTopOut, bTopY, b.z+mb.z*bTopOut];
+    const aTop=[a.x+ma.x*aTopOut, aTopY, a.z+ma.z*aTopOut];
     positions.push(...aBot, ...bBot, ...bTop,  ...aBot, ...bTop, ...aTop);
-    const u0=cum/STRIPE_W, u1=(cum+segLen)/STRIPE_W;
+    const uOf = q => (cum + (q[0]-a.x)*ux + (q[2]-a.z)*uz) / STRIPE_W;
     const v0=realYBot/STRIPE_W, v1a=aTopY/STRIPE_W, v1b=bTopY/STRIPE_W;
-    uvs.push(u0,v0, u1,v0, u1,v1b,  u0,v0, u1,v1b, u0,v1a);
+    uvs.push(uOf(aBot),v0, uOf(bBot),v0, uOf(bTop),v1b,  uOf(aBot),v0, uOf(bTop),v1b, uOf(aTop),v1a);
     cum += segLen;
   }
   return { positions: new Float32Array(positions), uv: new Float32Array(uvs) };
@@ -6281,10 +6299,16 @@ function _clipYamadomeOverlayToContact(ov, ydMm, pos, idxList, realYBot, realYTo
     const o=i*18, u=i*12, P=k=>[ov.positions[o+k*3],ov.positions[o+k*3+1],ov.positions[o+k*3+2]], U=k=>[ov.uv[u+k*2],ov.uv[u+k*2+1]];
     const aBot=P(0), bBot=P(1), bTop=P(2), aTop=P(5);      // 1パネル=[aBot,bBot,bTop],[aBot,bTop,aTop]
     const uaBot=U(0), ubBot=U(1), ubTop=U(2), uaTop=U(5);
+    // r180: 板の端は角の点(辺の外にはみ出す/内に入る)。s0/s1が端に届いていれば板の端まで、途中なら実座標で位置を合わせる。
+    const sOf = q => (q[0]-e.a.x)*e.ux + (q[2]-e.a.z)*e.uz;
+    const bs0=sOf(aBot), bs1=sOf(bBot), ts0=sOf(aTop), ts1=sOf(bTop);
+    const headS=Math.max(0,bs0,ts0)+0.02, tailS=Math.min(e.len,bs1,ts1)-0.02;
+    const tOf = (s,p0,p1) => Math.min(1, Math.max(0, (s-p0)/((p1-p0)||1e-9)));
     merged.forEach(([s0,s1]) => {
-      const t0=s0/e.len, t1=s1/e.len;
-      const A0=lerp(aBot,bBot,t0), B0=lerp(aBot,bBot,t1), B1=lerp(aTop,bTop,t1), A1=lerp(aTop,bTop,t0);
-      const uA0=lerp(uaBot,ubBot,t0), uB0=lerp(uaBot,ubBot,t1), uB1=lerp(uaTop,ubTop,t1), uA1=lerp(uaTop,ubTop,t0);
+      const t0b = s0<=headS ? 0 : tOf(s0,bs0,bs1), t0t = s0<=headS ? 0 : tOf(s0,ts0,ts1);
+      const t1b = s1>=tailS ? 1 : tOf(s1,bs0,bs1), t1t = s1>=tailS ? 1 : tOf(s1,ts0,ts1);
+      const A0=lerp(aBot,bBot,t0b), B0=lerp(aBot,bBot,t1b), B1=lerp(aTop,bTop,t1t), A1=lerp(aTop,bTop,t0t);
+      const uA0=lerp(uaBot,ubBot,t0b), uB0=lerp(uaBot,ubBot,t1b), uB1=lerp(uaTop,ubTop,t1t), uA1=lerp(uaTop,ubTop,t0t);
       outP.push(...A0,...B0,...B1,  ...A0,...B1,...A1);
       outU.push(...uA0,...uB0,...uB1,  ...uA0,...uB1,...uA1);
     });

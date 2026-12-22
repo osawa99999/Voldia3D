@@ -1,3 +1,4 @@
+// r169(63回目): 山留ハッチが入隅の角から突き出る不具合の根本修正(voldia3d.js r180 と同じ角の式)。※配置モードHTML=voldia_placement_v0113.html
 // 62回目(r168): 左パネルの「HTML書き出し」の下に「簡単な説明（F1）」ボタン(#voldia-help-btn)を追加(PCでも表示。旧#help-btnは廃止)。マウスオーバーの解説つき。※配置モードHTML=voldia_placement_v0112.html
 // 60回目(r167c): マスター指示でH鋼杭の「地形変更時の天端・長さの自動調整」を元に戻した(杭は置き直しの対象外。従来どおり天端は入力した高さのまま動かさない)。
 // 60回目(r167b): 地形差し替え後に、①浮いている物は落とし・埋まっている物は引き上げる保険(_relandPass。0.8秒後にもう1回) ②H鋼杭は天端を地面に合わせて動かした上で、下端が新しい地形の最深点に届くよう作り直し(GLが変わった時の天端・長さの自動調整) ③直した時は「🔄 地形が変わったので、配置済みのオブジェクト N 個の高さを合わせ直しました」と表示(出ない=置き直しが動いていない、の目印)。※配置モードHTML=voldia_placement_v0110.html
@@ -1619,27 +1620,38 @@ window.addEventListener('message', function(ev) {
     const BATTER_DEG = (typeof batterDeg === 'number') ? batterDeg : 1; // 本体側と統一
     const h = Math.max(0.01, realYTop - realYBot);
     const battOut = Math.tan(BATTER_DEG * Math.PI / 180) * h;
+    // r169(63回目): 角の出っ張りの根本修正。本体 voldia3d.js r180 の _yamaMiterDirs と同じ式(★必ず両方そろえる)。
+    const _nrm = points.map((a, i) => { const b = points[(i + 1) % n]; const len = Math.hypot(b.x - a.x, b.z - a.z) || 1e-9; return { x: _ydSgn * (b.z - a.z) / len, z: -_ydSgn * (b.x - a.x) / len }; });
+    const miter = points.map((p, i) => {
+      const p1 = _nrm[(i - 1 + n) % n], p2 = _nrm[i];
+      let ex = p1.x + p2.x, ez = p1.z + p2.z; const el = Math.hypot(ex, ez);
+      if (el < 1e-9) { ex = p1.x; ez = p1.z; } else { ex /= el; ez /= el; }
+      const dot = p1.x * ex + p1.z * ez, m = dot > 0.15 ? 1 / dot : 1;
+      if (m > 5) return { x: (p1.x + p2.x) / 2, z: (p1.z + p2.z) / 2 };
+      return { x: ex * m, z: ez * m };
+    });
     let cum = 0; // 境界線に沿った累積距離(m) — ハッチのUがずれないようパネル間で通しにする
     for (let i = 0; i < n; i++) {
       try {
       const a = points[i], b = points[(i + 1) % n];
       const segLen = Math.hypot(b.x - a.x, b.z - a.z);
-      const odx = _ydSgn * (b.z - a.z) / (segLen || 1e-9), odz = -_ydSgn * (b.x - a.x) / (segLen || 1e-9); // このエッジの外向き単位法線(52回目: 符号付き面積から)
+      const ux = (b.x - a.x) / (segLen || 1e-9), uz = (b.z - a.z) / (segLen || 1e-9);
+      const ma = miter[i], mb = miter[(i + 1) % n];
       const botOut = -CLEAR, topOut = battOut - CLEAR;
-      const aBot = new THREE.Vector3(a.x + odx * botOut, realYBot, a.z + odz * botOut);
-      const bBot = new THREE.Vector3(b.x + odx * botOut, realYBot, b.z + odz * botOut);
-      const bTop = new THREE.Vector3(b.x + odx * topOut, realYTop, b.z + odz * topOut);
-      const aTop = new THREE.Vector3(a.x + odx * topOut, realYTop, a.z + odz * topOut);
+      const aBot = new THREE.Vector3(a.x + ma.x * botOut, realYBot, a.z + ma.z * botOut);
+      const bBot = new THREE.Vector3(b.x + mb.x * botOut, realYBot, b.z + mb.z * botOut);
+      const bTop = new THREE.Vector3(b.x + mb.x * topOut, realYTop, b.z + mb.z * topOut);
+      const aTop = new THREE.Vector3(a.x + ma.x * topOut, realYTop, a.z + ma.z * topOut);
       const geo = new THREE.BufferGeometry();
       const pos = new Float32Array([
         aBot.x, aBot.y, aBot.z,  bBot.x, bBot.y, bBot.z,  bTop.x, bTop.y, bTop.z,
         aBot.x, aBot.y, aBot.z,  bTop.x, bTop.y, bTop.z,  aTop.x, aTop.y, aTop.z,
       ]);
-      const u0 = cum / STRIPE_W, u1 = (cum + segLen) / STRIPE_W;
+      const uOf = q => (cum + (q.x - a.x) * ux + (q.z - a.z) * uz) / STRIPE_W; // r169: 縞の幅を一定に
       const v0 = realYBot / STRIPE_W, v1 = realYTop / STRIPE_W;
       const uvArr = new Float32Array([
-        u0, v0,  u1, v0,  u1, v1,
-        u0, v0,  u1, v1,  u0, v1,
+        uOf(aBot), v0,  uOf(bBot), v0,  uOf(bTop), v1,
+        uOf(aBot), v0,  uOf(bTop), v1,  uOf(aTop), v1,
       ]);
       geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
       geo.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));

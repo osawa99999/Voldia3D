@@ -1,3 +1,6 @@
+// r056(63回目): PDF平面図の番号の下限を0.004に(マスター調整値)。線を「面の区切り=太線1本・分割線=細線1本」に変更。PNG・Excel・数量は無変更。
+// r055(63回目): データ出力PDF(平面図)のサブ番号の文字サイズを半分に(最小0.02→0.01・最大0.03→0.015)。数量・Excel・PNGは無変更。
+// r054(63回目): 配置モードのiframe参照を voldia_placement_v0113.html に変更(他は無変更)。
 // r053(62回目): データ出力PDF(平面図)のサブ番号の文字サイズの下限を引き上げ(最小0.005→0.02・最大0.02→0.03。ラベルどうしが重なる時は空き探しを6→10リングに増やし、元の位置へ引き出し線=既存機能)。
 // r052(62回目): ①求積Excelの「段差帯(細い法面)」の備考を「細い段差の法面。薄い面の為、別行で加算 (体積=平面積×平均深さ)」に変更(マスター指定)。②配置モードのiframe参照を voldia_placement_v0112.html に変更。
 // r051(62回目): 使われていなかったExcel(CSV)出力 exportXlsx() を削除(HTMLの xlsx-btn は非表示で呼び出し元が無かった)。求積計算書のExcel・GLB・3D_DXF・LANDXMLは無変更。(同回の符号修正=実掘深さ d+conc→d-conc・見出しGL±は、この関数ごと消えたため残っていない)
@@ -938,7 +941,7 @@ async function openPlacementMode(){
       wrap.style.cssText='position:fixed;inset:0;z-index:99999;background:#000;';
       const iframe=document.createElement('iframe');
       iframe.id='placement-iframe';
-      iframe.src='voldia_placement_v0112.html'; // r168(62回目): v0111→v0112(左パネルに「簡単な説明（F1）」ボタンを追加)。 // r167c(60回目): v0110→v0111。 // r167b(60回目): v0109→v0110。 // r167(60回目): v0108→v0109。 // r166(60回目): v0107→v0108。 // r165(60回目): v0106→v0107(●の表示タイミング変更・クリック回転削除=voldia_placement.js r165)。 // r164(60回目): v0105→v0106(回転グリップ=オレンジ●・マウスオーバー表示。js/voldia_placement.js r164)。 // r163(56回目): v0104→v0105(ヘルプ画像WebP)。 // r162(54回目): v0103→v0104(足場の編集の段数対応=1段はグレーアウト・2段は1段だけ抜く)。 // r161(53回目): v0102→v0103(ビューアのひな形r4=書き出しビューアに規約の注意書き)。 // r160(52回目): v0101→v0102(繰り返し配置ヒントとバナーの排他表示)。 // r159(52回目): v0100→v0101(トーストの折り返し)。 // r158(52回目): v0099→v0100(キャンセル表示の統一・繰り返し配置ヒントを上部へ)。 // r157(52回目): v0098→v0099(山留ハッチの向きの修正)。 // r153(51回目): v0097→v0098(全ボタンのホバー共通化)。 r152(50回目): v0096→v0097(H鋼杭の天端高さ入力ダイアログ)。 r151(50回目): v0095→v0096(HTML書き出し確認ダイアログの解説文とボタンの間を文字1行ぶん広げた)。 r150(50回目): v0094→v0095(HTML書き出し確認ダイアログの折り返し修正)。 r149(48回目): v0093→v0094(左パネルのボタンの間隔・名称)。 r047(41回目): 左パネルに「範囲スクショ」を追加した版。 r044(40回目): v0078に残っていた古いscriptタグ(data/LOW_1TOKO_geo.js・data/voldia_worker_toko.js=r073で voldia_models.js に統合済み。404になっていた)を除去した版。r040(37回目)の「v0078のまま」はこれで更新
+      iframe.src='voldia_placement_v0113.html'; // r168(62回目): v0111→v0112(左パネルに「簡単な説明（F1）」ボタンを追加)。 // r167c(60回目): v0110→v0111。 // r167b(60回目): v0109→v0110。 // r167(60回目): v0108→v0109。 // r166(60回目): v0107→v0108。 // r165(60回目): v0106→v0107(●の表示タイミング変更・クリック回転削除=voldia_placement.js r165)。 // r164(60回目): v0105→v0106(回転グリップ=オレンジ●・マウスオーバー表示。js/voldia_placement.js r164)。 // r163(56回目): v0104→v0105(ヘルプ画像WebP)。 // r162(54回目): v0103→v0104(足場の編集の段数対応=1段はグレーアウト・2段は1段だけ抜く)。 // r161(53回目): v0102→v0103(ビューアのひな形r4=書き出しビューアに規約の注意書き)。 // r160(52回目): v0101→v0102(繰り返し配置ヒントとバナーの排他表示)。 // r159(52回目): v0100→v0101(トーストの折り返し)。 // r158(52回目): v0099→v0100(キャンセル表示の統一・繰り返し配置ヒントを上部へ)。 // r157(52回目): v0098→v0099(山留ハッチの向きの修正)。 // r153(51回目): v0097→v0098(全ボタンのホバー共通化)。 r152(50回目): v0096→v0097(H鋼杭の天端高さ入力ダイアログ)。 r151(50回目): v0095→v0096(HTML書き出し確認ダイアログの解説文とボタンの間を文字1行ぶん広げた)。 r150(50回目): v0094→v0095(HTML書き出し確認ダイアログの折り返し修正)。 r149(48回目): v0093→v0094(左パネルのボタンの間隔・名称)。 r047(41回目): 左パネルに「範囲スクショ」を追加した版。 r044(40回目): v0078に残っていた古いscriptタグ(data/LOW_1TOKO_geo.js・data/voldia_worker_toko.js=r073で voldia_models.js に統合済み。404になっていた)を除去した版。r040(37回目)の「v0078のまま」はこれで更新
       iframe.style.cssText='width:100%;height:100%;border:none;';
       wrap.appendChild(iframe);
       document.body.appendChild(wrap);
@@ -1341,7 +1344,7 @@ function _evEnsureScene(){
   const dl=new THREE.DirectionalLight(0xffffff,0.7);
   dl.position.set(1,2,1);
   _evScene.add(dl);
-  _evRenderer=new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true});
+  _evRenderer=new THREE.WebGLRenderer({antialias:true, preserveDrawingBuffer:true, alpha:true}); // r056: PDFは番号だけを透明背景で描いて線の上に重ねる
   _evRenderer.setPixelRatio(1);
   _evResultGroup=new THREE.Group();
   _evSubLabelGroup=new THREE.Group();
@@ -1697,7 +1700,7 @@ function _evRunAnalysis(mode, glbArrayBuffer){
             if(subS>_evTotalModelArea*0.0001){
               const fcx=(f.v0.x+f.v1.x+f.v2.x)/3, fcy=(f.v0.y+f.v1.y+f.v2.y)/3, fcz=(f.v0.z+f.v1.z+f.v2.z)/3;
               let tinyScale=Math.sqrt(subS)*0.2;
-              const minTinyScale=_evModelScaleSize*0.02, maxTinyScale=_evModelScaleSize*0.03; // 62回目(マスター要望): 最小0.005→0.02・最大0.02→0.03(PDFのサブ番号が小さすぎて拡大しても読めなかった。最小の文字は高さ約0.45mm→約1.6mmになる見込み)
+              const minTinyScale=_evModelScaleSize*0.004, maxTinyScale=_evModelScaleSize*0.015; // 63回目(マスターが実機で調整): 最小0.004・最大0.015
               tinyScale=Math.max(minTinyScale, Math.min(maxTinyScale, tinyScale));
               // r091(24回目・追加チェック項目1): ここで即座にスプライトを追加せず、
               // 候補として一旦貯める。理由: 別クラスター(例: 柱)が別クラスター
@@ -1786,7 +1789,7 @@ function _evRunAnalysis(mode, glbArrayBuffer){
               if(subS>_evTotalModelArea*0.0001){
                 const sub=subFacesData[strips.indexOf(f)];
                 let tinyScale=Math.sqrt(subS)*0.2;
-                tinyScale=Math.max(_evModelScaleSize*0.02, Math.min(_evModelScaleSize*0.03, tinyScale)); // 62回目: 上と同じ(最小0.02・最大0.03)
+                tinyScale=Math.max(_evModelScaleSize*0.004, Math.min(_evModelScaleSize*0.015, tinyScale)); // 63回目: 上と同じ(最小0.004・最大0.015)
                 _evPendingSubLabels.push({fcx:(f.v0.x+f.v1.x+f.v2.x)/3, fcy:(f.v0.y+f.v1.y+f.v2.y)/3, fcz:(f.v0.z+f.v1.z+f.v2.z)/3, subNo:sub.subNo, tinyScale});
               }
             });
@@ -1816,23 +1819,16 @@ function _evRenderPlanView(exportWidth, isPdfMode){
   const box=new THREE.Box3().setFromObject(_evResultGroup);
   const center=box.getCenter(new THREE.Vector3());
   const size=box.getSize(new THREE.Vector3());
-  const savedMats=[];
-
   _evScene.background=new THREE.Color(0xffffff);
   if(isPdfMode){
-    _evResultGroup.children.forEach(child=>{
-      if(child.isMesh){
-        savedMats.push({mesh:child, mat:child.material});
-        child.material=new THREE.MeshBasicMaterial({color:0xffffff});
-        child.children.forEach(c=>{ if(c.isLineSegments){ c.material.color.setHex(0x000000); c.visible=true; } });
-      }else if(child.isSprite){ child.visible=false; }
-    });
-    // r072マスター指摘対応①④: PDFは細かいサブフェイス番号+その境界線を出す。
-    // PNGは追2対応(大きい番号のみ)のため常にOFFにする。
+    // r056(63回目): PDFの線は2Dで1本ずつ引く(下の_evDrawPdfLines)。3Dは番号と引き出し線だけを透明背景で描く。
+    _evScene.background=null; _evRenderer.setClearColor(0x000000,0);
+    _evResultGroup.visible=false;
     _evSubLabelGroup.visible=true;
-    _evFineLineGroup.visible=true;
+    _evFineLineGroup.visible=false;
   }else{
     // r072マスター指摘対応(追2): PNGは①②など大きい番号だけでよい→細かい番号と細線を明示的に隠す
+    _evResultGroup.visible=true;
     _evSubLabelGroup.visible=false;
     _evFineLineGroup.visible=false;
   }
@@ -1854,19 +1850,54 @@ function _evRenderPlanView(exportWidth, isPdfMode){
 
   _evRenderer.render(_evScene, orthoCam);
   const mimeType=isPdfMode?'image/jpeg':'image/png';
-  const dataURL=_evRenderer.domElement.toDataURL(mimeType,1.0);
-
+  let dataURL;
   if(isPdfMode){
-    savedMats.forEach(item=>{
-      if(item.mesh.material) item.mesh.material.dispose();
-      item.mesh.material=item.mat;
-      item.mesh.children.forEach(c=>{ if(c.isLineSegments) c.material.color.setHex(0x222222); });
-    });
-    _evResultGroup.children.forEach(child=>{ if(child.isSprite) child.visible=true; });
+    const cv=document.createElement('canvas'); cv.width=safeExportWidth; cv.height=safeExportHeight;
+    const ctx=cv.getContext('2d');
+    ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,cv.width,cv.height);
+    _evDrawPdfLines(ctx, cv.width, cv.height, center, frustumWidth, frustumHeight);
+    ctx.drawImage(_evRenderer.domElement,0,0);
+    dataURL=cv.toDataURL(mimeType,1.0);
+    _evResultGroup.visible=true;
     _evSubLabelGroup.visible=false;
-    _evFineLineGroup.visible=false;
+    _evScene.background=new THREE.Color(0xffffff);
+  }else{
+    dataURL=_evRenderer.domElement.toDataURL(mimeType,1.0);
   }
   return dataURL;
+}
+
+// r056(63回目・苦情「線がごちゃごちゃ」): PDF平面図の線。面の区切り(エッジ)=黒の太線1本 / 三角形の分割線=灰色の細線1本。
+//   従来は同じ線を少しずらして3〜5回重ねて太さを出していたため、拡大すると多重線に見えた。重なる線は1回だけ引く。
+const PDF_EDGE_MM=0.25, PDF_SPLIT_MM=0.08, PDF_SPLIT_COLOR='#808080';
+function _evDrawPdfLines(ctx, W, H, center, fw, fh){
+  const px=x=>(x-(center.x-fw/2))/fw*W, py=z=>(z-(center.z-fh/2))/fh*H; // 真上から: 右=+X・下=+Z
+  const edge=new Map(), split=new Map();
+  const add=(map,pos,mw)=>{
+    const a=new THREE.Vector3(), b=new THREE.Vector3();
+    for(let i=0;i+1<pos.count;i+=2){
+      a.fromBufferAttribute(pos,i).applyMatrix4(mw); b.fromBufferAttribute(pos,i+1).applyMatrix4(mw);
+      const s=[px(a.x),py(a.z),px(b.x),py(b.z)];
+      if(Math.hypot(s[2]-s[0],s[3]-s[1])<0.5) continue; // 真上から見て点になる線
+      const p=Math.round(s[0])+','+Math.round(s[1]), q=Math.round(s[2])+','+Math.round(s[3]);
+      map.set(p<q?p+'|'+q:q+'|'+p, s);
+    }
+  };
+  _evResultGroup.updateMatrixWorld(true);
+  _evResultGroup.children.forEach(m=>{
+    if(!m.isMesh) return;
+    const e=new THREE.EdgesGeometry(m.geometry), w=new THREE.WireframeGeometry(m.geometry);
+    add(edge,e.attributes.position,m.matrixWorld); add(split,w.attributes.position,m.matrixWorld);
+    e.dispose(); w.dispose();
+  });
+  const pxPerMm=W/420; // A3横
+  const draw=(map,mm,color,skip)=>{
+    ctx.beginPath();
+    map.forEach((s,k)=>{ if(skip && skip.has(k)) return; ctx.moveTo(s[0],s[1]); ctx.lineTo(s[2],s[3]); });
+    ctx.lineWidth=mm*pxPerMm; ctx.strokeStyle=color; ctx.lineCap='round'; ctx.stroke();
+  };
+  draw(split, PDF_SPLIT_MM, PDF_SPLIT_COLOR, edge);
+  draw(edge, PDF_EDGE_MM, '#000000');
 }
 
 // エビル generateExcelData() の移植版
