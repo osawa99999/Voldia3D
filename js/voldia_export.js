@@ -1,3 +1,4 @@
+// r053(62回目): データ出力PDF(平面図)のサブ番号の文字サイズの下限を引き上げ(最小0.005→0.02・最大0.02→0.03。ラベルどうしが重なる時は空き探しを6→10リングに増やし、元の位置へ引き出し線=既存機能)。
 // r052(62回目): ①求積Excelの「段差帯(細い法面)」の備考を「細い段差の法面。薄い面の為、別行で加算 (体積=平面積×平均深さ)」に変更(マスター指定)。②配置モードのiframe参照を voldia_placement_v0112.html に変更。
 // r051(62回目): 使われていなかったExcel(CSV)出力 exportXlsx() を削除(HTMLの xlsx-btn は非表示で呼び出し元が無かった)。求積計算書のExcel・GLB・3D_DXF・LANDXMLは無変更。(同回の符号修正=実掘深さ d+conc→d-conc・見出しGL±は、この関数ごと消えたため残っていない)
 // r050(61回目・求積): ①単位の統一=Excel(CSV)の深さ4列をm(_mCsv。小数3桁固定)・.vold読込のGL表示をm(_glDispM)。②段差帯: 求積(_evRunAnalysis・earthworkのみ)で、スリバー判定(高さ<60mm)により数量から外れていた「深さの違う隣接部の段差の細い法面」(例: 段差50mm×1:0.577=幅29mm。実GLBで10枚=0.249m²・0.418m³=全体の1.34%が欠けていた)を、別行「段差帯(細い法面)」として加算。条件=傾きが通常の法面と一致 かつ 3辺とも他の面と1:1でつながる(GL上の縁は可)。山留のテーパーハック由来の偽物スリバーは条件で除外。クラスタ・サブフェイス・他の出力は無変更。切り戻し=window._evCountStepStrips=false。コンソールに [STEP-STRIP] を出す。備考欄=「複合傾斜面截頭柱体体積算定 (斜柱体・細い隣接段差)」・K=1(マスター確定)。
@@ -1305,7 +1306,7 @@ function _evResolveAndPlaceSubLabels(){
       moved=true;
       const baseStep=Math.max(halfW,halfH)*1.4;
       outer:
-      for(let ring=1;ring<=6;ring++){
+      for(let ring=1;ring<=10;ring++){ // 62回目: 文字を大きくして重なりやすくなったので、空きを探すリングを6→10に(重なる時は元の位置へ引き出し線=既存機能)
         const radius=baseStep*ring, numAngles=8*ring;
         for(let i=0;i<numAngles;i++){
           const ang=(Math.PI*2*i)/numAngles;
@@ -1313,7 +1314,7 @@ function _evResolveAndPlaceSubLabels(){
           if(!collides(tx,tz)){ px=tx; pz=tz; break outer; }
         }
       }
-      // 6リング試しても空きが見つからない場合は最後の候補(密集地の外周)のまま採用
+      // 10リング試しても空きが見つからない場合は最後の候補(密集地の外周)のまま採用
     }
     placed.push({fcx:px, fcz:pz, halfW, halfH});
     const tinyLabel=_evCreateTinySubLabel(cand.subNo, cand.tinyScale);
@@ -1696,7 +1697,7 @@ function _evRunAnalysis(mode, glbArrayBuffer){
             if(subS>_evTotalModelArea*0.0001){
               const fcx=(f.v0.x+f.v1.x+f.v2.x)/3, fcy=(f.v0.y+f.v1.y+f.v2.y)/3, fcz=(f.v0.z+f.v1.z+f.v2.z)/3;
               let tinyScale=Math.sqrt(subS)*0.2;
-              const minTinyScale=_evModelScaleSize*0.005, maxTinyScale=_evModelScaleSize*0.02;
+              const minTinyScale=_evModelScaleSize*0.02, maxTinyScale=_evModelScaleSize*0.03; // 62回目(マスター要望): 最小0.005→0.02・最大0.02→0.03(PDFのサブ番号が小さすぎて拡大しても読めなかった。最小の文字は高さ約0.45mm→約1.6mmになる見込み)
               tinyScale=Math.max(minTinyScale, Math.min(maxTinyScale, tinyScale));
               // r091(24回目・追加チェック項目1): ここで即座にスプライトを追加せず、
               // 候補として一旦貯める。理由: 別クラスター(例: 柱)が別クラスター
@@ -1785,7 +1786,7 @@ function _evRunAnalysis(mode, glbArrayBuffer){
               if(subS>_evTotalModelArea*0.0001){
                 const sub=subFacesData[strips.indexOf(f)];
                 let tinyScale=Math.sqrt(subS)*0.2;
-                tinyScale=Math.max(_evModelScaleSize*0.005, Math.min(_evModelScaleSize*0.02, tinyScale));
+                tinyScale=Math.max(_evModelScaleSize*0.02, Math.min(_evModelScaleSize*0.03, tinyScale)); // 62回目: 上と同じ(最小0.02・最大0.03)
                 _evPendingSubLabels.push({fcx:(f.v0.x+f.v1.x+f.v2.x)/3, fcy:(f.v0.y+f.v1.y+f.v2.y)/3, fcz:(f.v0.z+f.v1.z+f.v2.z)/3, subNo:sub.subNo, tinyScale});
               }
             });
