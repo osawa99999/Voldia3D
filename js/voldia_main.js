@@ -1,3 +1,4 @@
+// 62回目(追加): LANDXML出力ボタンの開発中ロックをやめ、測点の有無で切り替え(測点0個=グレー+「座標の基準（0,0）となる/測点を設置してください」・測点あり=使える。Tキー+Hキー同時押しは開発用に残す)。
 // 62回目(山留の作図): ①「自己交差していないのに交差と出る」=すき間の判定を輪郭に沿った道のりつきに(_yamaGapSegs。短い辺を挟んだ並びがただ曲がっているだけで×になっていた) ②キャンセル後に×印ポインタが残る=cancelDrawで戻す ③山留の作図中はCtrl+Z・Ctrl+Y・元に戻す/戻すを取消しボタンを禁止(undo/redo) ④2点以上描いている時の右クリック=1個戻る。
 // 62回目(追加修正): 3D生成方法ダイアログの現状地盤GL・捨コン+砕石・余掘りにEnterキーでの確定(blur)を追加(_gmInit)。
 // 62回目: ①図形の合成(applySelUnion)の深さ統一を、符号つきの下端(depthBeam)の『最も深い=一番低いレベル』に直した(Math.max→Math.min。確認文の「最も深い値(GL…)」も合成後の下端も同じ変数maxDのため両方直る。余掘りのMath.maxは0以上の値なので無変更)。②使われていなかったExcel(CSV)出力を削除: xlsx-btn のクリック登録・有効/無効一覧の xlsx-btn・_mCsv(exportXlsx専用だった)。HTML(v0226)の非表示ボタンも同時に削除=HTMLとセットで差し替えること。
@@ -1720,8 +1721,8 @@ const _GM_TIPS={
   'out-glb':'PowerPointなどで使用できる\n３Dデータを出力します',
   'out-dxf3d':'AUTOCADなどで使用できる\n３D面(3DFACE)のDXFを出力します',
   'out-xml':'MG重機で使用するデータを出力します',
-  // 50回目(1B): LANDXML出力は開発中ロック。Tキー+Hキーを同時に押している間だけ有効(押していない間はグレー+この説明)
-  'out-dev':'開発中の機能です\nもう少々お待ちください'
+  // 62回目(マスター仕様変更): 開発中ロックをやめ、LANDXML出力は測点の有無で切り替える。測点が1つも無い間はグレー+この説明、測点があれば使える。
+  'out-nosurvey':'座標の基準（0,0）となる\n測点を設置してください'
 };
 let _gmInited=false,_gmTipTimer=null;
 function _gmEl(id){return document.getElementById(id);}
@@ -1805,10 +1806,12 @@ function updateOutputButtons(){
   // 50回目(1A): 測点が0個でも、GLB出力・3D_DXF出力は使える(原点=仮原点=オブジェクトの左上角。voldia_landlogic.js r018)ので、グレーアウトしない。
   g.classList.remove('is-off');g.setAttribute('aria-disabled','false');g.setAttribute('data-gmtip','out-glb');
   if(dx){dx.classList.remove('is-off');dx.setAttribute('aria-disabled','false');dx.setAttribute('data-gmtip','out-dxf3d');}
-  // 50回目(1B): LANDXML出力は開発中ロック。Tキー+Hキーを同時に押している間(window._devUnlock)だけ使える。
-  const xOff=!window._devUnlock;
+  // 62回目(マスター仕様変更): 開発中ロックをやめ、LANDXML出力は『測点が1つでもある時だけ』使える(原点=座標の基準(0,0)になる測点が必要)。測点が無い間はグレー+「座標の基準（0,0）となる/測点を設置してください」。
+  //   開発用にTキー+Hキー同時押し(window._devUnlock)は残す=押している間だけ、測点が無くても使える(仮原点=オブジェクトの左上角。確認ダイアログの仮原点の説明つき)。
+  const hasSurvey=Array.isArray(surveyPts)&&surveyPts.length>0;
+  const xOff=!(hasSurvey||window._devUnlock);
   x.classList.toggle('is-off',xOff);x.setAttribute('aria-disabled',xOff?'true':'false');
-  x.setAttribute('data-gmtip',xOff?'out-dev':'out-xml');
+  x.setAttribute('data-gmtip',xOff?'out-nosurvey':'out-xml');
   _outTipInit();
 }
 // 50回目(1B): 開発中ロックの解除キー=Tキー+Hキーの同時押し(物理キー e.code で判定=IME(日本語入力)ONでも効く)。
