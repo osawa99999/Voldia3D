@@ -1,3 +1,4 @@
+// r179(62回目): runCalcの2件。①スリバー事前除外(r063)が一度も効いていなかった(sh.ptsMmが無く素通り)=pxの外周をmmに変換して判定するよう修正(window._sliverPreFilter=falseで無効化可) ②除外トーストの名前が必ず(無名)になっていた3か所(地盤面より上・GLオフセット後・既存躯体)=図形の名前(shapes[srcIdx])を使うよう修正。前版=r178
 // r178(61回目): 単位の統一(m)。3D生成方法ダイアログの現状地盤GL(#gl-offset-mm)の入力をmに(onGlOffsetChange。小数3桁=1mm単位・内部 window._glOffsetMm はmmの整数のまま。範囲チェックのトーストもm表記)。_glDispM を追加。3Dイメージ右の「適用済」表示・図形別の深さ表(深さ m・小数3桁)もm。計算・出力(GLB/DXF/LandXML)は無変更。前版=r177
 // r177(60回目): 3Dイメージのエッジ線(輪郭線)を少し太く。画面上のピクセル一定の方式に変更(EDGE_THICK_PX=0.6)。従来の「0.15%拡大した複製」は廃止。掘削側・既存躯体側の両方。透過スライダーとの連動は従来のまま。
 // r176(60回目): 鋭角警告ダイアログの赤い文の改行位置を変更(「…は削除します」/「（赤色表示にします）。」の2行に。旧は幅に合わせて『し』『ま』『す』の途中で折り返していた)。計算には影響しない表示のみの変更。前版=r175
@@ -3920,9 +3921,13 @@ async function runCalc(mode){
     const before = shapes.length;
     const removedNames = [];
     shapes = shapes.filter(sh => {
-      if(!sh.ptsMm || sh.ptsMm.length < 3) return true; // 別のガードに任せる
+      // 62回目: 従来は sh.ptsMm が無い図形を素通りさせていたが、読込・作図した図形には ptsMm が付かない(保存時だけ作られる)ため、このスリバー事前除外は一度も効いていなかった(空振り)。
+      //   pxの外周(sh.pts)をmmに変換して判定する(shapeToFrustumと同じ pxToMm)。しきい値(面積0.05㎡・最小幅50mm)は変えていない。非表示(enabled=false)の図形は触らない。window._sliverPreFilter=false で従来(無効)に戻せる。
+      if(window._sliverPreFilter===false || sh.enabled===false) return true;
+      const ptsMm = (sh.ptsMm && sh.ptsMm.length >= 3) ? sh.ptsMm : ((sh.pts && sh.pts.length >= 3) ? sh.pts.map(p => ({x:pxToMm(p.x), y:pxToMm(p.y)})) : null);
+      if(!ptsMm) return true; // 別のガードに任せる
       const areaM2 = sh.area || 0;
-      const widthMm = _polygonMinWidthMm(sh.ptsMm);
+      const widthMm = _polygonMinWidthMm(ptsMm);
       const isSliver = areaM2 <= MIN_SLIVER_AREA_M2 || widthMm <= MIN_SLIVER_WIDTH_MM;
       if(isSliver){ removedNames.push(`${sh.name||'(無名)'}(面積${areaM2.toFixed(3)}㎡/幅${widthMm.toFixed(0)}mm)`); }
       return !isSliver;
@@ -4180,7 +4185,7 @@ async function runCalc(mode){
     const excludedNames=[];
     fs = fs.filter(f=>{
       const b = f.tl - f.D + concVal; // depthBeamを逆算
-      if(b >= 0){ excludedNames.push(f.name || '(無名)'); return false; }
+      if(b >= 0){ excludedNames.push((f.srcIdx!=null&&shapes[f.srcIdx]&&shapes[f.srcIdx].name) || '(無名)'); return false; } // 62回目: frustumにはnameが無く常に(無名)になっていた→図形(shapes[srcIdx])の名前を使う
       return true;
     });
     if(excludedNames.length){
@@ -4205,7 +4210,7 @@ async function runCalc(mode){
       const glOff = window._glOffsetMm;
       const excludedGL=[];
       fs = fs.map(f => ({...f, D: f.D + glOff})).filter(f=>{
-        if(f.D <= 0){ excludedGL.push(f.name || '(無名)'); return false; }
+        if(f.D <= 0){ excludedGL.push((f.srcIdx!=null&&shapes[f.srcIdx]&&shapes[f.srcIdx].name) || '(無名)'); return false; } // 62回目: 同上
         return true;
       });
       // r016(28回目セッション): r015で「青と全く同じ式(D+=glOff)」を既存躯体にも
@@ -4227,7 +4232,7 @@ async function runCalc(mode){
         // 平行移動なので大きさ(D)は不変(r016の「大きさを変えない」仕様はそのまま守る)。
         return {...f, tl: clippedTl - glOff, D: clippedTl - bottom};
       }).filter(f=>{
-        if(f.D <= 0){ excludedGL.push(f.name || '(無名、既存躯体)'); return false; }
+        if(f.D <= 0){ excludedGL.push((f.srcIdx!=null&&shapes[f.srcIdx]&&shapes[f.srcIdx].name) || '(無名、既存躯体)'); return false; } // 62回目: 同上
         return true;
       });
       if(excludedGL.length){
