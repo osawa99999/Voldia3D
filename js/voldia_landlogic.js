@@ -1,3 +1,5 @@
+// r026(63回目): 既存躯体(グレー)の逆テーパーの勾配を、現場最深ではなく躯体を囲む掘削から決める(見える範囲で最低15mm)。掘削側の形は無変更。
+// r025(63回目): 壁の倒し量を段階表(voldia3d.js r181のLANDXML_TAPER.steps)で決める。座標の丸め・床・スリバー処理は無変更。
 // 60回目(追加5): _llResolveOrigin = 原点測点が未選択なら、測点の数に関わらず先頭(最初に描いた測点)を原点にする(従来は複数あると出力を止めていた)
 // r024(59回目): LANDXMLの床の外枠を、出力メッシュの外接矩形から四方へ5m広げる(穴の縁と外枠の間が最も狭い所で5m=バックホーが床(0レベル)を確認する余裕。マスター依頼)。window._llFloorMarginM=0で従来の外接矩形ぴったり。前版=r023
 // r023(59回目): LANDXMLの床(_llAddGroundFloor)で、earcutが「ほぼ一直線の縁の頂点」に作る面積ほぼ0の細い耳(高さ<5e-5m)を先に捨てる(T字の解消が同じ辺を二重に覆い、縁の辺を3枚が共有+スリバーが残っていた=F1・H1)。床の範囲・高さ・面積は変わらない。window._llFloorEarFix=false で従来どおり。前版=r022
@@ -268,6 +270,7 @@
     const _TP = window.LANDXML_TAPER;
     const topOffsetMm = (hMm) => {
       if(!_TP) return taperMm;
+      if(_TP.steps){ const st = _TP.steps.find(s => hMm <= s[0] + 0.5); return st ? st[1] : _TP.overMm; } // r025(63回目): 段階表
       const v = _TP.baseMm + _TP.perMeterMm * (hMm/1000);
       return Math.min(_TP.maxMm, Math.max(_TP.minMm, v));
     };
@@ -283,6 +286,7 @@
     //  - color:'blue'  → 紫(山留壁面ID追跡)扱いにならないよう通常色にする
     //  - D を延長      → 下端をサイト最深+MARGINまで(=「下端∞」)。tlは触らない
     const targetBotMm = siteMaxDepthMm + MARGIN_MM;
+    const excavSrc = fs.filter(f=>f.color!=='gray' && f.ptsMm && f.ptsMm.length>=3);
     const grayGroup = [];
     fs.filter(f=>f.color==='gray').forEach(f=>{
       if(f.holesMm && f.holesMm.length){
@@ -292,7 +296,14 @@
       // r014: 既存躯体の見える壁の高さ≒サイト最深(siteMaxDepthMm)。その高さで倒し量を決め、同じ傾き(mm/mm)を
       //       延長後の深さD全体に掛ける(=見える部分で倒し量がちょうど topOffsetMm になる)。向きは負(天端が内へ狭まる, r013)。
       const _Dext = targetBotMm + (f.tl||0);
-      let _gTaper = -(topOffsetMm(siteMaxDepthMm) / Math.max(siteMaxDepthMm, 1)) * _Dext;
+      // r026(63回目): 勾配は現場の最深ではなく「この躯体を囲む掘削」から決める(_llGraySlope)。切り戻し=window._grayLeanLocal=false。
+      let _gSlope = topOffsetMm(siteMaxDepthMm) / Math.max(siteMaxDepthMm, 1), _gInfo = '現場最深';
+      if(window._grayLeanLocal !== false){
+        try{ const r = _llGraySlope(f, excavSrc, topOffsetMm); if(r){ _gSlope = r.slope; _gInfo = '掘削の壁高さ' + r.heights.join('/') + 'mm'; } }
+        catch(e){ console.warn('[LAND-LOGIC] 既存躯体の勾配の判定に失敗したため従来の方式にします:', e); }
+      }
+      console.log(`[LAND-LOGIC]   既存躯体の勾配=${(_gSlope*1000).toFixed(2)}mm/m (${_gInfo})`);
+      let _gTaper = -_gSlope * _Dext;
       // 躯体が細いと内向きの収縮で潰れる(幅<収縮量×2でManifold不正)ため、収縮量を外形の短辺の40%までに制限する。
       if(f.ptsMm && f.ptsMm.length >= 3){
         let mnx=1e18,mxx=-1e18,mny=1e18,mxy=-1e18;
@@ -307,7 +318,7 @@
       console.warn('[LAND-LOGIC] 通常/山留オブジェクトが1つもありません');
       return;
     }
-    console.log(`[LAND-LOGIC] 通常+山留=${excavGroup.length}個 / 既存躯体=${grayGroup.length}個 (微テーパー=${_TP ? `可変 ${_TP.minMm}〜${_TP.maxMm}mm(${_TP.baseMm}mm+${_TP.perMeterMm}mm/m)` : taperMm+'mm固定'}・量子化=${window._vertexQuantMm}mm、下端延長=${targetBotMm}mm)`);
+    console.log(`[LAND-LOGIC] 通常+山留=${excavGroup.length}個 / 既存躯体=${grayGroup.length}個 (微テーパー=${_TP ? `${_TP.steps ? '段階表 15〜50mm' : `可変 ${_TP.minMm}〜${_TP.maxMm}mm`}` : taperMm+'mm固定'}・量子化=${window._vertexQuantMm}mm、下端延長=${targetBotMm}mm)`);
     excavGroup.filter(f=>f.color==='purple').forEach(f=>console.log(`[LAND-LOGIC]   山留 壁高さ=${Math.round(f.D)}mm → 倒し量=${f.taperMm.toFixed(1)}mm`));
     grayGroup.forEach(f=>console.log(`[LAND-LOGIC]   既存躯体 見える高さ=${Math.round(siteMaxDepthMm)}mm → 延長D=${Math.round(f.D)}mm全体で天端の内向き=${(-f.taperMm).toFixed(1)}mm`));
 
@@ -463,6 +474,42 @@
   // r020(54回目): LANDXMLで捨てる三角形の面積のしきい値(m²)。「4桁に丸めて潰れた=ほぼ面積0」だけを捨て、小さくても正常な三角形は残す(捨てるとTINに穴が空く)。_llMeshToLandXMLと_llAddGroundFloorの両方がこの1か所を読む
   const LL_MIN_TRI_AREA_M2 = 1e-8;
   function _llFix4(v){ const s = v.toFixed(4); return (s === '-0.0000') ? '0.0000' : s; }
+  // r026: 既存躯体の勾配(水平mm/高さmm)。躯体の平面形を深い掘削から順に割り当て、実際に底が接する掘削を求める。
+  //   各掘削の壁と同じ勾配(段階表÷壁の高さ)にし、躯体が見える高さで15mm未満になる時は15mmまで強める。
+  //   深さの違う掘削にまたがる時は、一番強い勾配(=浅い側で15mmを確保)を使う。
+  function _llGraySlope(gray, excav, topOffsetMm){
+    if(typeof ClipperLib === 'undefined') return null;
+    const K = 100, MIN_AREA = 1e4 * K * K; // 100cm²未満の重なりは無視(接しているだけ)
+    const path = pts => pts.map(p => ({X: Math.round(p.x*K), Y: Math.round(p.y*K)}));
+    const area = ps => Math.abs(ps.reduce((a,p) => a + ClipperLib.Clipper.Area(p), 0));
+    const clip = (subj, obj, type) => {
+      const c = new ClipperLib.Clipper(), out = new ClipperLib.Paths();
+      c.AddPaths(subj, ClipperLib.PolyType.ptSubject, true); c.AddPaths([obj], ClipperLib.PolyType.ptClip, true);
+      c.Execute(type, out, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero); return out;
+    };
+    const oriented = p => { if(!ClipperLib.Clipper.Orientation(p)) p.reverse(); return p; };
+    const grayTop = -(gray.tl||0); // 躯体天端のGLからの深さ(mm)
+    const pits = excav.map(f => ({ f, bot: f.D - (f.tl||0) })).sort((a,b) => b.bot - a.bot);
+    const found = (grow) => {
+      let rest = [oriented(path(gray.ptsMm))]; const hit = [];
+      for(const p of pits){
+        if(!rest.length) break;
+        const d = (p.f.OD||0) + grow(p.f);
+        const poly = oriented(path(d > 0 ? offsetPolygon(p.f.ptsMm, d) : p.f.ptsMm));
+        if(area(clip(rest, poly, ClipperLib.ClipType.ctIntersection)) < MIN_AREA) continue;
+        const visible = p.bot - Math.max(grayTop, -(p.f.tl||0));
+        if(visible > 0) hit.push({ h: p.f.D, visible });
+        rest = clip(rest, poly, ClipperLib.ClipType.ctDifference);
+      }
+      return hit;
+    };
+    let hit = found(() => 0); // まず掘削の底面と重なるもの
+    if(!hit.length) hit = found(f => f.color === 'purple' ? 0 : f.D * getSlopeRatio()); // 法面の下だけにある躯体
+    if(!hit.length) return null;
+    const slope = Math.max(...hit.map(x => Math.max(topOffsetMm(x.h) / x.h, 15 / Math.max(x.visible, 100))));
+    return { slope, heights: hit.map(x => Math.round(x.h)) };
+  }
+
   function _llMeshToLandXML(positions, indices, surfaceName){
     const EPS_AREA = LL_MIN_TRI_AREA_M2;         // r020(54回目): 1e-4→1e-8。旧1e-4m²(=1cm²)だと、壁と壁の継ぎ目などにできた1cm²未満の小さな三角形(縮退ではない正常な面)まで捨てて、TINに小さな穴(辺3本の開口)が空いていた(破綻テストで再現)
     const vmap = new Map(), verts = [];          // verts: {n,e,z,sn,se,sz}
