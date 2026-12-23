@@ -1,3 +1,4 @@
+// r181(63回目): LANDXML_TAPER(LandXML/土量GLBの壁の倒し量)を段階表に変更。3D表示・体積は無変更。
 // r180(63回目): 山留ハッチが入隅(V字の食い込み)の角から突き出る不具合の根本修正。板の角を山留プリズムと同じ式で両隣で共有(_yamaMiterDirs)。配置モード(voldia_placement.js r169)も同じ式。表示専用=体積・GLB・LANDXMLは無変更。
 // r179(62回目): runCalcの2件。①スリバー事前除外(r063)が一度も効いていなかった(sh.ptsMmが無く素通り)=pxの外周をmmに変換して判定するよう修正(window._sliverPreFilter=falseで無効化可) ②除外トーストの名前が必ず(無名)になっていた3か所(地盤面より上・GLオフセット後・既存躯体)=図形の名前(shapes[srcIdx])を使うよう修正。前版=r178
 // r178(61回目): 単位の統一(m)。3D生成方法ダイアログの現状地盤GL(#gl-offset-mm)の入力をmに(onGlOffsetChange。小数3桁=1mm単位・内部 window._glOffsetMm はmmの整数のまま。範囲チェックのトーストもm表記)。_glDispM を追加。3Dイメージ右の「適用済」表示・図形別の深さ表(深さ m・小数3桁)もm。計算・出力(GLB/DXF/LandXML)は無変更。前版=r177
@@ -137,7 +138,9 @@ window.LANDXML_MICRO_TAPER_MM = LANDXML_MICRO_TAPER_MM;
 // r109(37回目): 微テーパー(LandXML用の「壁を倒す量」)を壁の高さ別の可変にした(マスター案: 最小15mm・最大55mm)。
 //   倒し量[mm] = clamp( baseMm + perMeterMm × 壁の高さ[m] , minMm , maxMm )  → 1m:15 / 2m:25 / 3m:35 / 4m:45 / 5m以上:55
 //   ここ1か所の数値を変えるだけで全体に反映される。LANDXML_MICRO_TAPER_MMは旧版互換(この設定が無い時のみ使用)。
-window.LANDXML_TAPER = { minMm: 15, maxMm: 55, baseMm: 5, perMeterMm: 10 };
+// r181(63回目・マスター指定): 倒し量を壁の高さ(実掘深さ=捨コン込み)の段階表にする。最小15mm。
+//   1m以下:15 / 3m以下:20 / 5m以下:30 / 8m以下:40 / 8m超:50。 切り戻し= steps を null にすると下の従来式(5mm+10mm/m・15〜55mm)。
+window.LANDXML_TAPER = { steps: [[1000,15],[3000,20],[5000,30],[8000,40]], overMm: 50, minMm: 15, maxMm: 55, baseMm: 5, perMeterMm: 10 };
 // 追加(2026-08-28 引継ぎ18回目マスター指示): 3Dイメージの体積表示に桁区切りを
 // 追加。数値が長くなってres-box幅(左パネル260px相当)からはみ出しそうな場合は
 // 自動的に1段階フォントサイズを縮小する(.vol-bigの基準は2.2em)。
