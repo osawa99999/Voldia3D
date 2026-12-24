@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- v0237(64回目): 距離測定の線をオレンジ(#FF7F27)に -->
+<!-- v0236(64回目): テストチーム指摘5件(山留ラインの文言・距離測定の線・測点の距離欄・直交ロック・黄色の印) -->
 <!-- v0235(64回目): 同深さ合体の丸めによる取りやめを根本修正(voldia3d.js r182。E1の表示体積) -->
 <!-- v0234(63回目): 既存躯体の勾配を囲む掘削から決める(voldia_landlogic.js r026)。HTML本体の中身は版表示のみ変更。 -->
 <!-- v0233(63回目): LandXMLの壁の倒し量を段階表に(voldia3d.js r181・voldia_landlogic.js r025)。HTML本体の中身は版表示のみ変更。 -->
@@ -265,9 +267,9 @@ input.doboku-inp[type=text]{background:#1a1a2e;color:#e0e0e0;padding:3px 6px;
 #sd-survey   {width:11px;height:11px;border-radius:50%;background:rgba(0,180,255,.95);border:2px solid #fff;box-shadow:0 0 6px rgba(0,180,255,.8);}
 #sd-midpoint {width:9px;height:9px;border-radius:50%;background:transparent;border:2px solid rgba(255,150,0,.95);}
 #sd-online   {width:9px;height:9px;border-radius:50%;background:rgba(0,220,120,.9);}
-#sd-intersect{width:13px;height:13px;background:transparent;border:2px solid rgba(255,220,0,.95);border-radius:50%;}
+#sd-intersect{width:13px;height:13px;background:transparent;border:2px solid rgba(255,0,212,.95);border-radius:50%;}
 #sd-vector   {width:12px;height:12px;border-radius:50%;background:rgba(50,255,50,.9);border:1px solid #000;}
-#sd-first    {width:15px;height:15px;border-radius:50%;background:rgba(255,220,0,.95);border:2px solid #fff;box-shadow:0 0 8px rgba(255,220,0,.8);}
+#sd-first    {width:15px;height:15px;border-radius:50%;background:rgba(255,0,212,.95);border:2px solid #fff;box-shadow:0 0 8px rgba(255,0,212,.8);}
 #loading{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);
          background:rgba(0,0,0,.75);color:var(--blue);padding:12px 22px;
          border-radius:8px;font-size:1em;display:none;z-index:30;}
@@ -647,7 +649,7 @@ button[title="色を変更"]:hover,#draw-color-badge:hover,.cf-btn:hover{transfo
 <script>document.getElementById('logo-sidebar-img').src = OSAKI_LOGO_B64;</script>
         <!-- r063: バージョン表示。ファイル名のバージョンを変更するたびに、
              このid="app-version-label"のテキストも必ず同じ値に更新すること -->
-        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0235</span></div>
+        <div class="app-ver" style="flex:1;white-space:nowrap;"><b>Voldia</b> <span id="app-version-label">v0237</span></div>
         <img src="https://hits.sh/osaki-kensetsu.github.io/voldia.svg?style=flat-square&color=0088cc&labelColor=1a1a2e" alt="visits" style="height:13px;opacity:.6;flex-shrink:0;" onerror="this.style.display='none'">
       </div>
     </div>
@@ -784,7 +786,7 @@ D&D or クリックでロードしてください</p>
       <div class="bgrp">
         <button id="rect-btn">□ 四角形</button>
         <button id="poly-btn">🔵 多角形</button>
-        <button id="yamadome-btn" title="仮想山留を1つ配置（根切形状でクリップ）">🏗 山留</button>
+        <button id="yamadome-btn" title="山留ラインを1本配置（根切形状でクリップ）">🏗 山留</button>
         <button id="edit-btn" title="頂点をドラッグして図形を修正（四角形は直角のまま拡大縮小・辺の◆は平行移動／多角形は自由移動・自己交差は不可で元に戻る／オブジェクトスナップ対応）">✏ 修正</button>
       </div>
       <div class="bgrp" style="margin-top:5px;">
@@ -950,7 +952,7 @@ D&D or クリックでロードしてください</p>
          不正な値として空文字にリセットしてしまい、テンキーの「.」がCと同じ「全消去」
          のように見えるバグの原因だった。text+inputmode="decimal"に変更し、
          数値としての妥当性チェックはOKボタン押下時のparseFloat側に任せる。 -->
-    <input type="text" inputmode="decimal" id="sv-dist" placeholder="例: 5.000" style="width:100%;box-sizing:border-box;margin:4px 0 8px;">
+    <input type="text" inputmode="decimal" id="sv-dist" placeholder="例: 5.000" style="text-align:right;width:100%;box-sizing:border-box;margin:4px 0 8px;">
     <!-- r025(マスター指示⑥): タッチ操作を意識したテンキーを追加 -->
     <div id="sv-numpad" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:12px;">
       <button class="sv-num-btn" style="padding:9px;border:1px solid #00ccff40;background:#0a2a3a;color:#00eeff;border-radius:4px;">7</button>
