@@ -1,3 +1,4 @@
+// r182(64回目): 同深さ合体で、傾いた辺の途中に相手の頂点が乗る接し方が丸めで2輪郭に割れ、体積側だけ合体されない不具合を根本修正(_joinTouchingVerts)。E1: 表示体積311.91→307.71m3。window._mergeTJoin=false で従来どおり。
 // r181(63回目): LANDXML_TAPER(LandXML/土量GLBの壁の倒し量)を段階表に変更。3D表示・体積は無変更。
 // r180(63回目): 山留ハッチが入隅(V字の食い込み)の角から突き出る不具合の根本修正。板の角を山留プリズムと同じ式で両隣で共有(_yamaMiterDirs)。配置モード(voldia_placement.js r169)も同じ式。表示専用=体積・GLB・LANDXMLは無変更。
 // r179(62回目): runCalcの2件。①スリバー事前除外(r063)が一度も効いていなかった(sh.ptsMmが無く素通り)=pxの外周をmmに変換して判定するよう修正(window._sliverPreFilter=falseで無効化可) ②除外トーストの名前が必ず(無名)になっていた3か所(地盤面より上・GLオフセット後・既存躯体)=図形の名前(shapes[srcIdx])を使うよう修正。前版=r178
@@ -1327,6 +1328,29 @@ function _removeMergeSpikes(pts){
     return out;
   }catch(e){ return pts; }
 }
+// r182(64回目): 合体(Union)の前に「相手の辺の途中に乗る頂点」を、その辺にも同じ整数座標で入れる。
+//   原因: 少し傾いた辺の途中に相手の頂点がある接し方は、0.01mm格子への丸めで頂点が辺から数μm外れ、合体が2輪郭に割れて黙って取りやめになっていた
+//         (E1角問題: 体積側だけ合体されず311.91m3、3D・出力は入口の整えの座標系で合体され307.71m3)。
+//   合体の内部で使うパスだけを直す(shapes・保存・2Dは無変更)。window._mergeTJoin=false で従来どおり。
+function _joinTouchingVerts(paths){
+  if(window._mergeTJoin === false) return paths;
+  const TOL = 5; // 0.01mm単位=0.05mm
+  // 1) ほぼ同じ頂点(TOL以内)は先に現れた方の座標にそろえる
+  const reps = [];
+  const P = paths.map(pa => pa.map(q => { const r = reps.find(v => Math.hypot(v.X-q.X, v.Y-q.Y) <= TOL); if(r) return {X:r.X, Y:r.Y}; reps.push(q); return {X:q.X, Y:q.Y}; }));
+  // 2) 辺の途中(TOL以内)に乗る他の図形の頂点を、その辺に順番どおり挿入する
+  return P.map((pa, i) => { const out = [];
+    for(let k=0;k<pa.length;k++){ const a = pa[k], b = pa[(k+1)%pa.length], dx = b.X-a.X, dy = b.Y-a.Y, L2 = dx*dx+dy*dy;
+      out.push(a); if(L2 === 0) continue;
+      const hit = [];
+      P.forEach((other, j) => { if(j === i) return; other.forEach(q => {
+        const t = ((q.X-a.X)*dx + (q.Y-a.Y)*dy) / L2; if(t <= 0 || t >= 1) return;
+        if((q.X===a.X && q.Y===a.Y) || (q.X===b.X && q.Y===b.Y)) return;
+        if(Math.abs((q.X-a.X)*dy - (q.Y-a.Y)*dx) / Math.sqrt(L2) <= TOL && !hit.some(h => h.q.X===q.X && h.q.Y===q.Y)) hit.push({t, q}); }); });
+      hit.sort((u,v) => u.t-v.t).forEach(h => out.push({X:h.q.X, Y:h.q.Y}));
+    }
+    return out; });
+}
 function _mergeTouchingSameDepthFrustums(frustums){
   try{
     if(!frustums || frustums.length < 2) return frustums;
@@ -1354,18 +1378,23 @@ function _mergeTouchingSameDepthFrustums(frustums){
     const drop = new Set(), repl = new Map();
     groups.forEach(idxs => {
       if(idxs.length < 2) return;
-      const paths = new Map(idxs.map(i => [i, toPath(frustums[i].ptsMm)]));
+      const joined = _joinTouchingVerts(idxs.map(i => toPath(frustums[i].ptsMm)));
+      const raw = idxs.map(i => toPath(frustums[i].ptsMm));
+      const paths = new Map(idxs.map((i,n) => [i, raw[n]]));
+      const fixed = new Map(idxs.map((i,n) => [i, joined[n]]));
+      // r182: 今まで合体できた形は1点も変えない。丸めで割れた時だけ、頂点を補ったパスで合体し直す
+      const merged1 = mem => single(unionOf(mem.map(i => paths.get(i)))) || single(unionOf(mem.map(i => fixed.get(i))));
       const par = new Map(idxs.map(i => [i, i]));
       const find = i => { while(par.get(i) !== i){ par.set(i, par.get(par.get(i))); i = par.get(i); } return i; };
       for(let a=0;a<idxs.length;a++) for(let b=a+1;b<idxs.length;b++){
         if(find(idxs[a]) === find(idxs[b])) continue;
-        if(single(unionOf([paths.get(idxs[a]), paths.get(idxs[b])]))) par.set(find(idxs[b]), find(idxs[a]));
+        if(merged1([idxs[a], idxs[b]])) par.set(find(idxs[b]), find(idxs[a]));
       }
       const clusters = new Map();
       idxs.forEach(i => { const r = find(i); if(!clusters.has(r)) clusters.set(r, []); clusters.get(r).push(i); });
       clusters.forEach(mem => {
         if(mem.length < 2) return;
-        const pa = single(unionOf(mem.map(i => paths.get(i))));
+        const pa = merged1(mem);
         if(!pa) return; // 全体でも1輪郭にならなければ従来どおり
         let pts = pa.map(q => ({x:q.X/SF, y:q.Y/SF}));
         pts = _cleanOutlineMm(pts, _cleanTol()); // r128(47回目): 合体した直後の輪郭にも同じクリーニング(結合部にできた一直線の点・近接点を除く)
