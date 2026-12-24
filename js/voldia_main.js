@@ -404,7 +404,7 @@ function pushUndo(){
   document.getElementById('redo-btn').disabled=true;
 }
 function undo(){
-  if(drawing&&tool==='yamadome'){ toast('⚠️ 山留の作図中は「元に戻す」は使えません(Backspaceか右クリックで1点戻る・Escで中止)'); return; } // 62回目(マスター要望): 作図中に戻すと、消したはずの古い山留が復活したように見えるため禁止(キーボード・ボタン共通)
+  if(drawing&&tool==='yamadome'){ toast('⚠️ 山留ラインの作図中は「元に戻す」は使えません(Backspaceか右クリックで1点戻る・Escで中止)'); return; } // 62回目(マスター要望): 作図中に戻すと、消したはずの古い山留が復活したように見えるため禁止(キーボード・ボタン共通)
   if(!undoStack.length)return;
   _invalidateRepeat();
   // 取消し前の現在状態をredo用に退避
@@ -425,12 +425,12 @@ function undo(){
 function _syncYamadomeBtn(){
   const yb=document.getElementById('yamadome-btn'); if(!yb) return;
   yb.disabled=false; yb.style.opacity='';
-  if(yamadome){ yb.textContent='🗑 山留削除'; yb.title='設置済みの山留を削除します(山留は1つしか配置できません)'; yb.classList.add('yama-del'); }
-  else { yb.textContent='🏗 山留'; yb.title='仮想山留を1つ配置（根切形状でクリップ）'; yb.classList.remove('yama-del'); }
+  if(yamadome){ yb.textContent='🗑 山留削除'; yb.title='設置済みの山留ラインを削除します(山留ラインは1本だけ配置できます)'; yb.classList.add('yama-del'); }
+  else { yb.textContent='🏗 山留'; yb.title='山留ラインを1本配置（根切形状でクリップ）'; yb.classList.remove('yama-del'); }
 }
 window._syncYamadomeBtn=_syncYamadomeBtn;
 function redo(){
-  if(drawing&&tool==='yamadome'){ toast('⚠️ 山留の作図中は「戻すを取消し」は使えません(Backspaceか右クリックで1点戻る・Escで中止)'); return; } // 62回目: undoと同じ理由で、やり直しも作図中は禁止
+  if(drawing&&tool==='yamadome'){ toast('⚠️ 山留ラインの作図中は「戻すを取消し」は使えません(Backspaceか右クリックで1点戻る・Escで中止)'); return; } // 62回目: undoと同じ理由で、やり直しも作図中は禁止
   if(!redoStack.length)return;
   _invalidateRepeat();
   // 取消し前(=redo適用前)の現在状態をundoスタックへ戻す
@@ -770,7 +770,12 @@ document.addEventListener('DOMContentLoaded',()=>{
   });
   // r053(41回目・マスター指示): 移動方向が未確定、または移動距離が未入力(0以下含む)の間は「設置」ボタンをグレーアウトして押せなくする。
   //   方向・距離の両方が入ったら押せる。入力欄の直接入力・テンキー・Cのすべてで更新する。
-  document.getElementById('sv-dist').addEventListener('input',updateSurveyOkState);
+  // 64回目: 距離欄は数字と小数点(1個)だけ。全角は半角にそろえる
+  { const inp=document.getElementById('sv-dist');
+    const clean=()=>{ let v=inp.value.replace(/[０-９．]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/。/g,'.').replace(/[^0-9.]/g,'');
+      const i=v.indexOf('.'); if(i>=0) v=v.slice(0,i+1)+v.slice(i+1).replace(/\./g,''); if(v!==inp.value) inp.value=v; updateSurveyOkState(); };
+    inp.addEventListener('input',e=>{ if(!e.isComposing) clean(); });
+    inp.addEventListener('compositionend',clean); }
   document.getElementById('sv-cancel').addEventListener('click',()=>{
     document.getElementById('survey-dialog').style.display='none';svBase=null;svDir=null;
     if(surveyMode)setSurveyMode(false);
@@ -900,19 +905,19 @@ document.getElementById('survey-dialog').addEventListener('contextmenu',e=>{e.pr
   document.getElementById('yamadome-btn').addEventListener('click',async()=>{
     if(yamadome){
       // 51回目(マスター要望): 設置済みの時は「山留削除」ボタン。削除だけ行い、ツール未選択状態に戻す(続けて描く時は、もう一度「山留」を押す)。
-      const ok=await customConfirm('山留を削除します。よろしいですか？\n※３D処理の問題の為、山留ラインは\n現状１つしか配置できません', true);
+      const ok=await customConfirm('山留ラインを削除します。よろしいですか？\n※３D処理の問題の為、山留ラインは\n現状１つしか配置できません', true);
       if(!ok)return;
       if(typeof window.cancelAllTools==='function') window.cancelAllTools(); // 使いかけのツールがあれば終了(ツール未選択へ)
       pushUndo();
       yamadome=null;
       yamadomeEditMode=false;yamadomeEditVtx=-1;yamadomeEditVtxStart=null;drawCv.style.cursor='';
       _syncYamadomeBtn();
-      setToolBar('');showSnap(null);updSidebar();redraw();toast('🏗 山留を削除しました');
+      setToolBar('');showSnap(null);updSidebar();redraw();toast('🏗 山留ラインを削除しました');
       return;
     }
     startTool('yamadome');
-    setToolBar('🏗 山留作図中（Enter or 始点クリックで確定。Shiftで直交）');
-    toast('🏗 山留 — クリックで頂点追加');
+    setToolBar('🏗 山留ライン作図中（Enter or 始点クリックで確定。Shiftで直交）');
+    toast('🏗 山留ライン — クリックで頂点追加');
     document.getElementById('yamadome-btn').classList.add('on');
   });
   // 選択合成
@@ -1196,6 +1201,10 @@ document.getElementById('calc-btn').addEventListener('click',()=>{
       toast('🗑 削除 — Ctrl+Zで元に戻せます');
     }
   });
+  // 64回目: keyupを取り逃がすと(Shiftを押したまま別ウィンドウへ移る等)直交が固定されたままになる。
+  //   マウス操作のたびに実際のShift状態へ合わせ、フォーカスを失ったら解除する
+  ['pointerdown','pointermove','mousedown','mousemove','click'].forEach(t=>window.addEventListener(t,e=>{ shiftDown=!!e.shiftKey; },true));
+  window.addEventListener('blur',()=>{ shiftDown=false; });
   document.addEventListener('keyup',e=>{
     if(e.key==='Shift')shiftDown=false;
     if(e.key===' '){spaceDown=false;cvWrap.style.cursor='';}
@@ -1230,13 +1239,13 @@ document.getElementById('calc-btn').addEventListener('click',()=>{
       return Math.hypot(p.x-lx2,p.y-ly2)<HIT2*2;
     }) || pointInPoly(lx2,ly2,yamadome.pts);
     if(!onEdge2) return;
-    customConfirm('仮想山留線を削除しますか。').then(ok=>{
+    customConfirm('山留ラインを削除します。よろしいですか？').then(ok=>{
       if(!ok)return;
       pushUndo();
       yamadome=null;
       _syncYamadomeBtn();
       yamadomeEditMode=false;yamadomeEditVtx=-1;yamadomeEditVtxStart=null;showSnap(null);
-      setToolBar('');redraw();toast('🏗 山留を削除しました');
+      setToolBar('');redraw();toast('🏗 山留ラインを削除しました');
     });
   });
 
@@ -2809,8 +2818,8 @@ function onMouseDown(e){
   setTimeout(()=>showSnap(null),500);
   const rawPt=snap?{x:snap.x,y:snap.y}:{x:lx2,y:ly2};
   const pt=snap?rawPt:roundPt(rawPt);
-  if(tool==='yamadome'&&_yamaTooSharp(cur.pts,pt)){ toast('⚠️ 山留の角が鋭すぎます(30°以下は不可)'); return; } // 51回目
-  if(tool==='yamadome'&&_yamaWouldCross(cur.pts,pt)){ toast('⚠️ 山留が交差しています(または他の線に近すぎます。すき間50cm未満は不可)'); return; } // 51回目: 自己交差・ほぼ接触する線は引けない(クリック無効)
+  if(tool==='yamadome'&&_yamaTooSharp(cur.pts,pt)){ toast('⚠️ 山留ラインの角が鋭すぎます(30°以下は不可)'); return; } // 51回目
+  if(tool==='yamadome'&&_yamaWouldCross(cur.pts,pt)){ toast('⚠️ 山留ラインが交差しています(または他の線に近すぎます。すき間50cm未満は不可)'); return; } // 51回目: 自己交差・ほぼ接触する線は引けない(クリック無効)
   cur.pts.push(pt);
   if(tool==='rect'&&cur.pts.length===2)finishShape();
 }
@@ -2873,7 +2882,7 @@ function onMouseMove(e){
       if(why){
         drawCv.style.cursor=_YAMA_X_CURSOR;
         const now=Date.now();
-        if(now-_yamaDragToastAt>1200){ _yamaDragToastAt=now; toast(why==='sharp'?'⚠️ 山留の角が鋭すぎます(30°以下は不可)':'⚠️ 山留が交差しています(または他の線に近すぎます。すき間50cm未満は不可)'); }
+        if(now-_yamaDragToastAt>1200){ _yamaDragToastAt=now; toast(why==='sharp'?'⚠️ 山留ラインの角が鋭すぎます(30°以下は不可)':'⚠️ 山留ラインが交差しています(または他の線に近すぎます。すき間50cm未満は不可)'); }
         return;
       }
       drawCv.style.cursor='';
@@ -2924,23 +2933,19 @@ function onMouseMove(e){
 function redrawWithDistLine(mx,my){
   redraw(mx,my);
   if(!distPts.length)return;
-  const ctx=drawCtx;
+  const ctx=drawCtx, last=distPts[distPts.length-1];
   ctx.save();
-  ctx.strokeStyle='#f0c040';ctx.lineWidth=1.5/zoom;ctx.setLineDash([6/zoom,3/zoom]);
-  // 既存点を繋ぐ
-  ctx.beginPath();
-  ctx.moveTo(distPts[0].x,distPts[0].y);
-  for(let i=1;i<distPts.length;i++)ctx.lineTo(distPts[i].x,distPts[i].y);
-  // ゴムライン（最後の点→マウス）
-  ctx.lineTo(mx,my);
-  ctx.stroke();
+  // 64回目: ここで描くのはゴムライン(最後の点→マウス)だけ。確定ラインは redraw() が1回だけ描く(二重描きがチラつきの原因だった)
+  ctx.strokeStyle='#FF7F27';ctx.lineWidth=3.5/zoom;ctx.setLineDash([8/zoom,5/zoom]);
+  ctx.beginPath();ctx.moveTo(last.x,last.y);ctx.lineTo(mx,my);ctx.stroke();
   ctx.setLineDash([]);
-  // 各点に丸
-  for(const p of distPts){
-    ctx.fillStyle='#f0c040';
-    ctx.beginPath();ctx.arc(p.x,p.y,5/zoom,0,Math.PI*2);ctx.fill();
-  }
+  _drawDistDot(ctx,last);
   ctx.restore();
+}
+function _drawDistDot(ctx,p){
+  ctx.beginPath();ctx.arc(p.x,p.y,5/zoom,0,Math.PI*2);
+  ctx.fillStyle='#FF7F27';ctx.fill();
+  ctx.strokeStyle='#fff';ctx.lineWidth=1.5/zoom;ctx.stroke();
 }
 
 function s90(x0,y0,mx,my){
@@ -3086,8 +3091,8 @@ function finishShape(){
   // 山留ツールの完了
   if(tool==='yamadome'){
     if(pts.length<3){cancelDraw();return;}
-    if(_yamaClosingSharp(pts)){ toast('⚠️ 山留の角が鋭すぎます(閉じた時の最後の点か始点の角が30°以下)。Backspaceで1点戻れます'); return; } // 51回目
-    if(_yamaClosingCross(pts)){ toast('⚠️ 山留が交差しています(最後の点から始点へ閉じる線が、他の線に交差または近すぎます。Backspaceで1点戻れます)'); return; } // 51回目: 閉じる線が交差するなら確定しない
+    if(_yamaClosingSharp(pts)){ toast('⚠️ 山留ラインの角が鋭すぎます(閉じた時の最後の点か始点の角が30°以下)。Backspaceで1点戻れます'); return; } // 51回目
+    if(_yamaClosingCross(pts)){ toast('⚠️ 山留ラインが交差しています(最後の点から始点へ閉じる線が、他の線に交差または近すぎます。Backspaceで1点戻れます)'); return; } // 51回目: 閉じる線が交差するなら確定しない
     pushUndo();
     drawCv.style.cursor=''; // 51回目: ×印ポインタを戻す
     yamadome={pts:[...pts]};
@@ -3099,7 +3104,7 @@ function finishShape(){
     // 残り続けるバグを修正(他のfinishShape完了パスと同様setToolBar('')が漏れていた)。
     setToolBar('');
     showSnap(null); // 新8(2026-08-28 引継ぎ18回目マスター指示): 作図完了時に残るsnap表示を即消す
-    toast('✅ 仮想山留を設置しました');
+    toast('✅ 山留ラインを設置しました');
     redraw(); return;
   }
   if(tool==='rect'&&pts.length===2){
@@ -4167,7 +4172,7 @@ function _yamaStartDrag(vi){
   // 直交移動の基準点は隣接頂点ではなく「ドラッグ移動する頂点の初期位置」固定。ドラッグ開始時に記憶。
   yamadomeEditVtxStart={x:yamadome.pts[vi].x,y:yamadome.pts[vi].y};
   _yamaHoverVtx=-1; showVerticalHoverTip(false);
-  setToolBar('🏗 山留の頂点を移動します。頂点を増やすことは出来ません');
+  setToolBar('🏗 山留ラインの頂点を移動します。頂点を増やすことは出来ません');
   redraw();
 }
 function _yamaHoverUpdate(e,lx,ly){ // 修正モード中の山留頂点ホバー(カーソル・フロートテキスト・ハンドルの白抜き)
@@ -4512,20 +4517,16 @@ function redraw(mx,my){
   if(distPts.length>0){
     drawCtx.save();
     if(distPts.length>=2){
-      drawCtx.strokeStyle='#f0c040';
-      drawCtx.lineWidth=1.5/zoom;
-      drawCtx.setLineDash([5/zoom,3/zoom]);
+      drawCtx.strokeStyle='#FF7F27';
+      drawCtx.lineWidth=3.5/zoom;
+      drawCtx.setLineDash([]);
       drawCtx.beginPath();
       drawCtx.moveTo(distPts[0].x,distPts[0].y);
       for(let i=1;i<distPts.length;i++) drawCtx.lineTo(distPts[i].x,distPts[i].y);
       drawCtx.stroke();
       drawCtx.setLineDash([]);
     }
-    for(const p of distPts){
-      drawCtx.beginPath();drawCtx.arc(p.x,p.y,6/zoom,0,Math.PI*2);
-      drawCtx.fillStyle='#f0c040';drawCtx.fill();
-      drawCtx.strokeStyle='#fff';drawCtx.lineWidth=1.5/zoom;drawCtx.stroke();
-    }
+    for(const p of distPts) _drawDistDot(drawCtx,p);
     drawCtx.restore();
   }
   if(drawing&&cur){
@@ -4547,7 +4548,7 @@ function redraw(mx,my){
     // 頂点ドット表示
     yamadome.pts.forEach((p,i)=>{
       drawCtx.beginPath();drawCtx.arc(p.x,p.y,(yamadomeEditVtx===i?5:3)/zoom,0,Math.PI*2);
-      drawCtx.fillStyle=yamadomeEditVtx===i?'#ffff00':'#ff4444';drawCtx.fill();
+      drawCtx.fillStyle=yamadomeEditVtx===i?'#ff00d4':'#ff4444';drawCtx.fill();
     });
     drawCtx.restore();
   }
@@ -4562,7 +4563,7 @@ function redraw(mx,my){
         const hov = !editDrag && editHover && editHover.kind==='vertex' && editHover.si===si && editHover.ri===ri && editHover.vi===vi;
         const r=((act||hov)?6:4)/zoom;
         drawCtx.beginPath(); drawCtx.rect(p.x-r,p.y-r,2*r,2*r);
-        drawCtx.fillStyle = act ? '#ffff00' : (hov ? '#ffffff' : 'rgba(255,255,255,0.75)');
+        drawCtx.fillStyle = act ? '#ff00d4' : (hov ? '#ffffff' : 'rgba(255,255,255,0.75)');
         drawCtx.fill(); drawCtx.strokeStyle='#000'; drawCtx.lineWidth=1/zoom; drawCtx.stroke();
       }));
       if(_editRectAxes(sh)){
@@ -4572,7 +4573,7 @@ function redraw(mx,my){
           const hov = !editDrag && editHover && editHover.kind==='edge' && editHover.si===si && editHover.vi===k;
           const r=((act||hov)?6:4)/zoom;
           drawCtx.beginPath(); drawCtx.moveTo(mx,my-r); drawCtx.lineTo(mx+r,my); drawCtx.lineTo(mx,my+r); drawCtx.lineTo(mx-r,my); drawCtx.closePath();
-          drawCtx.fillStyle = act ? '#ffff00' : (hov ? '#ffffff' : 'rgba(120,200,255,0.9)');
+          drawCtx.fillStyle = act ? '#ff00d4' : (hov ? '#ffffff' : 'rgba(120,200,255,0.9)');
           drawCtx.fill(); drawCtx.strokeStyle='#000'; drawCtx.lineWidth=1/zoom; drawCtx.stroke();
         }
       }
@@ -4583,7 +4584,7 @@ function redraw(mx,my){
         const act=yamadomeEditMode&&yamadomeEditVtx===vi, hov=!editDrag&&_yamaHoverVtx===vi;
         const r=((act||hov)?6.5:4.5)/zoom;
         drawCtx.beginPath(); drawCtx.arc(p.x,p.y,r,0,Math.PI*2);
-        drawCtx.fillStyle=act?'#ffff00':(hov?'#ffffff':'#ff7043');
+        drawCtx.fillStyle=act?'#ff00d4':(hov?'#ffffff':'#ff7043');
         drawCtx.fill(); drawCtx.strokeStyle='#000'; drawCtx.lineWidth=1/zoom; drawCtx.stroke();
       });
     }
@@ -4751,7 +4752,7 @@ function drawPolyPrev(mx,my){
   }
   if(pts.length>=3){
     drawCtx.beginPath();drawCtx.arc(pts[0].x,pts[0].y,6/zoom,0,Math.PI*2);
-    drawCtx.strokeStyle='rgba(255,220,0,.9)';drawCtx.lineWidth=2/zoom;drawCtx.stroke();
+    drawCtx.strokeStyle='rgba(255,0,212,.95)';drawCtx.lineWidth=2/zoom;drawCtx.stroke();
   }
   for(const p of pts){
     drawCtx.beginPath();drawCtx.arc(p.x,p.y,3/zoom,0,Math.PI*2);
@@ -4789,7 +4790,7 @@ function drawYamadomePrev(mx,my){
   // 始点ハイライト
   if(pts.length>=3){
     drawCtx.beginPath();drawCtx.arc(pts[0].x,pts[0].y,6/zoom,0,Math.PI*2);
-    drawCtx.strokeStyle='rgba(255,220,0,.9)';drawCtx.lineWidth=2/zoom;drawCtx.stroke();
+    drawCtx.strokeStyle='rgba(255,0,212,.95)';drawCtx.lineWidth=2/zoom;drawCtx.stroke();
   }
   for(const p of pts){
     drawCtx.beginPath();drawCtx.arc(p.x,p.y,3/zoom,0,Math.PI*2);
